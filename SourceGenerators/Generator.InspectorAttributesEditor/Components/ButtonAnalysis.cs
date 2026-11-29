@@ -12,7 +12,7 @@ internal sealed class ButtonAnalysis
     public required DrawerModel? Model { get; init; }
     public required Diagnostic? Diagnostic { get; init; }
 
-    public static ButtonAnalysis Analyze(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
+    public static ButtonAnalysis Analyze(in GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 

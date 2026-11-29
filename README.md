@@ -1,4 +1,8 @@
 # Generic
+
+**Sub-Volumes**
+- [Source generators](SourceGenerators/README.md) — the Roslyn generators that ship inside the packages.
+
 Collection of Unity code snippets in the form of a package
 
 ### Installation
@@ -39,6 +43,7 @@ https://github.com/Nachos836/Generic.git?path=Assets/Pooling
 https://github.com/Nachos836/Generic.git?path=Assets/dotNetCompat
 ```
 
+Serializable Value Objects, Inspector Attributes, Async Pool and Root/Initializer depend on .NetCompatibility: add its URL together with theirs.
 
 (OPTIONAL) If you want to install Root/Initializer add the following URL:
 ```
@@ -49,3 +54,11 @@ https://github.com/Nachos836/Generic.git?path=Assets/Initializer
 ```
 https://github.com/Nachos836/Generic.git?path=Assets/NativeRefCollections
 ```
+
+### Development
+- Unity 6000.6.10f1 with an active license; no extra modules
+- Unity CLI (`unity`) to compile and run the Unity tests from a terminal
+- .NET SDK 10 to build and run the generator tests
+- JetBrains Rider to run the generator's `Publish Generator.InspectorAttributesEditor to UnityPackage` configuration
+- Git
+- Network access to the package sources: `packages.unity.com`, `package.openupm.com`, `unitynuget-registry.openupm.com`, `github.com`, `gitlab.com`, `api.nuget.org`

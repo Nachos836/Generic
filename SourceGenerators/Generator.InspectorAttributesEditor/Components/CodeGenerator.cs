@@ -1,13 +1,10 @@
 ﻿using System;
+using System.Collections.Immutable;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
-using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
-using static Microsoft.CodeAnalysis.CSharp.SyntaxKind;
-
-using Using = Shared.AST.Using;
+using Shared.Generator;
 
 namespace Generator.InspectorAttributesEditor.Components;
 
@@ -16,139 +13,52 @@ internal static class CodeGenerator
     public const string ButtonAttributeFullName = $"{nameof(InspectorAttributes)}." +
                                                   $"{nameof(InspectorAttributes.ButtonAttribute)}";
 
-    private static Version Version => Shared.Generator.Version.Current;
+    private static System.Version Version => Shared.Generator.Version.Current;
 
-    public static void GenerateDrawer(SourceProductionContext productionContext, DrawerModel model)
-    {
+    public static void GenerateDrawers
+    (
+        in SourceProductionContext productionContext,
+        in ImmutableArray<DrawerModel> models,
+        Compilation compilation,
+        ParseOptions options,
+        SessionMemory memory
+    ) {
+        memory.Retain(compilation, models.Select(static model => model.Identity));
+
+        foreach (ref readonly var model in models.AsSpan())
+        {
+            GenerateDrawer(productionContext, model, compilation, options, memory);
+        }
+    }
+
+    private static void GenerateDrawer
+    (
+        in SourceProductionContext productionContext,
+        DrawerModel model,
+        Compilation compilation,
+        ParseOptions options,
+        SessionMemory memory
+    ) {
         productionContext.CancellationToken.ThrowIfCancellationRequested();
 
-        var ownerName = model.OwnerName;
-        const string drawerName = "Drawer";
-
-        // These symbols are local to the generated source file.
-        const string buttonDefineKey = "INSPECTOR_BUTTONS_REQUIRED";
-        const string customUIDefineKey = "INSPECTOR_CUSTOM_UI_REQUIRED";
-
-        var inspectorGUI = Method.CreateInspectorGUIMethod();
-        var buttonsDeclaration = Method.CreateWhenButtonAttributeDetectedPartialMethod(buttonDefineKey);
-        var buttonsImplementation = Method.CreateWhenButtonAttributeDetectedMethod(ownerName, model.Buttons);
-
-        var customUI = model.RequiresCustomUI
-            ? Method.CreateWhenCustomAttributeDetectedPartialMethod(customUIDefineKey)
-            : Method.CreateWhenCustomAttributeMissedPartialMethod(customUIDefineKey);
-
-        var drawerClass = Class.CreateClass
-        (
-            drawerName,
-            modifiers: [InternalKeyword, SealedKeyword, PartialKeyword],
-            baseTypes: [nameof(UnityEditor.Editor)],
-            attributes:
-            [
-                ("ExcludeFromCodeCoverage", []),
-                ("DebuggerNonUserCode", []),
-                ("GeneratedCode", Args: ["Generator.InspectorAttributesEditor", Version.ToString()]),
-                ("CustomEditor", Args: [ParseTypeName(ownerName)])
-            ]
-        );
-
-        var shortDrawerClass = Class.CreateClass
-        (
-            drawerName,
-            modifiers: [PartialKeyword],
-            baseTypes: [],
-            attributes: []
-        );
-
-        var ownerClass = Class.CreateClass
-        (
-            ownerName,
-            modifiers: [PartialKeyword],
-            baseTypes: [],
-            attributes:
-            [
-                ("ExcludeFromCodeCoverage", []),
-                ("DebuggerNonUserCode", []),
-                ("GeneratedCode", Args: ["Generator.InspectorAttributesEditor", Version.ToString()])
-            ]
-        );
-
-        var shortOwnerClass = Class.CreateClass
-        (
-            ownerName,
-            modifiers: [PartialKeyword],
-            baseTypes: [],
-            attributes: []
-        );
-
-        var ownerCompilation = CompilationUnit()
-            .AddUsings(
-                Using.System.CodeDom.Compiler.Name,
-                Using.System.Diagnostics.Name,
-                Using.System.Diagnostics.CodeAnalysis.Name,
-                Using.Unity.Editor.Name,
-                Using.Unity.Engine.UIElements.Name)
-            .AddHeaderWithDefinitions(
-                buttonDefineKey,
-                model.RequiresCustomUI ? customUIDefineKey : null)
-            .AddGenericFooter();
-
-        var buttonsCompilation = CompilationUnit()
-            .AddUsings(
-                Using.Unity.Editor.Name,
-                Using.Unity.Engine.UIElements.Name)
-            .AddGenericHeader()
-            .AddGenericFooter();
-
-        var ownerDeclaration = ownerClass.AddClass(drawerClass
-            .AddMethod(inspectorGUI)
-            .AddMethod(buttonsDeclaration)
-            .AddMethod(customUI));
-
-        var buttonsDeclarationContainer = shortOwnerClass.AddClass(shortDrawerClass
-            .AddMethod(buttonsImplementation));
-
-        var ownerSource = AddOwner
-        (
-            ownerCompilation,
-            model.NamespaceName,
-            ownerDeclaration
-        );
-
-        var buttonsSource = AddOwner
-        (
-            buttonsCompilation,
-            model.NamespaceName,
-            buttonsDeclarationContainer
-        );
+        var (ownerText, buttonsText) = ScopedDrawer.Emit(model, Version.ToString());
 
         var hintPrefix = CreateHintPrefix(model.Identity);
 
-        productionContext.CancellationToken.ThrowIfCancellationRequested();
+        var result = new Session { Memory = memory, Owner = model.Identity }
+            .Add($"{hintPrefix}.g.cs", ownerText)
+            .Add($"{hintPrefix}.buttons.g.cs", buttonsText)
+            .Submit(compilation, options, productionContext.CancellationToken);
 
-        productionContext.AddSource
-        (
-            hintName: $"{hintPrefix}.g.cs",
-            ownerSource.NormalizeWhitespace(indentation: "\t", eol: "\n", elasticTrivia: true)
-                .ToFullString()
-        );
+        foreach (ref readonly var file in result.Files.AsSpan())
+        {
+            productionContext.AddSource(file.HintName, file.Text);
+        }
 
-        productionContext.AddSource
-        (
-            hintName: $"{hintPrefix}.buttons.g.cs",
-            buttonsSource.NormalizeWhitespace(indentation: "\t", eol: "\n", elasticTrivia: true)
-                .ToFullString()
-        );
-    }
-
-    private static CompilationUnitSyntax AddOwner
-    (
-        CompilationUnitSyntax compilation,
-        string namespaceName,
-        ClassDeclarationSyntax owner
-    ) {
-        return namespaceName.Length == 0
-            ? compilation.AddMembers(owner)
-            : compilation.AddNamespace(Namespace.CreateNamespace(namespaceName).AddClass(owner));
+        if (result.Diagnostic is { } diagnostic)
+        {
+            productionContext.ReportDiagnostic(diagnostic);
+        }
     }
 
     private static string CreateHintPrefix(string identity)

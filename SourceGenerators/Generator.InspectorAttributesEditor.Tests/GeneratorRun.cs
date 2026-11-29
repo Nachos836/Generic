@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
@@ -30,7 +31,7 @@ internal static class GeneratorRun
         return CSharpGeneratorDriver.Create([generator.AsSourceGenerator()], parseOptions: EditorOptions);
     }
 
-    public static (IReadOnlyList<GeneratedFile> Files, IReadOnlyList<Diagnostic> Diagnostics) CollectRun(
+    public static (IReadOnlyList<GeneratedFile> Files, ImmutableArray<Diagnostic> Diagnostics) CollectRun(
         GeneratorDriver driver)
     {
         var result = driver.GetRunResult().Results.Single();

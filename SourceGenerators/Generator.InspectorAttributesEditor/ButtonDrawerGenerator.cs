@@ -20,7 +20,7 @@ public sealed class ButtonDrawerGenerator : IIncrementalGenerator
         var analyzedMethods = context.SyntaxProvider.ForAttributeWithMetadataName(
             fullyQualifiedMetadataName: CodeGenerator.ButtonAttributeFullName,
             predicate: static (node, _) => node is MethodDeclarationSyntax,
-            transform: static (attributeContext, cancellationToken) => ButtonAnalysis.Analyze(attributeContext, cancellationToken))
+            transform: static (attributeContext, cancellationToken) => ButtonAnalysis.Analyze(in attributeContext, cancellationToken))
                 .WithTrackingName("AnalyzeButtonMethods");
 
         var diagnostics = analyzedMethods.Where(static result => result.Diagnostic is not null)
@@ -65,9 +65,17 @@ public sealed class ButtonDrawerGenerator : IIncrementalGenerator
             .WithComparer(EqualityComparer<DrawerModel>.Default)
             .WithTrackingName("DrawerModels");
 
-        var sessions = owners.Collect().Combine(context.CompilationProvider).Combine(context.ParseOptionsProvider);
+        var sessions = owners.Collect()
+            .Combine(context.CompilationProvider)
+            .Combine(context.ParseOptionsProvider);
 
-        context.RegisterSourceOutput(sessions, (productionContext, input) => CodeGenerator.GenerateDrawers(
-            productionContext, input.Left.Left, input.Left.Right, input.Right, _memory));
+        context.RegisterSourceOutput(sessions, (productionContext, input) => CodeGenerator.GenerateDrawers
+        (
+            productionContext: in productionContext,
+            models: in input.Left.Left,
+            compilation: input.Left.Right,
+            options: input.Right,
+            memory: _memory
+        ));
     }
 }

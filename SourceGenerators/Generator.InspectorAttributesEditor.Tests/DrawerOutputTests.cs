@@ -70,10 +70,15 @@ public sealed class DrawerOutputTests
 
         namespace Generic.Samples
         {
-        	[ExcludeFromCodeCoverage, DebuggerNonUserCode, GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
+        	[ExcludeFromCodeCoverage]
+        	[DebuggerNonUserCode]
+        	[GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
         	partial class BehaviourWithButtonAttribute
         	{
-        		[ExcludeFromCodeCoverage, DebuggerNonUserCode, GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}"), CustomEditor(typeof(BehaviourWithButtonAttribute))]
+        		[ExcludeFromCodeCoverage]
+        		[DebuggerNonUserCode]
+        		[GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
+        		[CustomEditor(typeof(BehaviourWithButtonAttribute))]
         		internal sealed partial class Drawer : Editor
         		{
         			public override VisualElement CreateInspectorGUI()
@@ -95,6 +100,7 @@ public sealed class DrawerOutputTests
 
         			[Conditional("INSPECTOR_BUTTONS_REQUIRED")]
         			private partial void WhenButtonAttributeDetected(VisualElement root);
+
         			[Conditional("INSPECTOR_CUSTOM_UI_REQUIRED")]
         			private partial void ApplyCustomUIProcessing(ref VisualElement defaultRoot, ref VisualElement customRoot);
         		}
@@ -148,10 +154,15 @@ public sealed class DrawerOutputTests
         using UnityEditor;
         using UnityEngine.UIElements;
 
-        [ExcludeFromCodeCoverage, DebuggerNonUserCode, GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
+        [ExcludeFromCodeCoverage]
+        [DebuggerNonUserCode]
+        [GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
         partial class Spawner
         {
-        	[ExcludeFromCodeCoverage, DebuggerNonUserCode, GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}"), CustomEditor(typeof(Spawner))]
+        	[ExcludeFromCodeCoverage]
+        	[DebuggerNonUserCode]
+        	[GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
+        	[CustomEditor(typeof(Spawner))]
         	internal sealed partial class Drawer : Editor
         	{
         		public override VisualElement CreateInspectorGUI()
@@ -173,6 +184,7 @@ public sealed class DrawerOutputTests
 
         		[Conditional("INSPECTOR_BUTTONS_REQUIRED")]
         		private partial void WhenButtonAttributeDetected(VisualElement root);
+       
         		[Conditional("INSPECTOR_CUSTOM_UI_REQUIRED")]
         		private void ApplyCustomUIProcessing(ref VisualElement defaultRoot, ref VisualElement customRoot)
         		{
@@ -246,22 +258,6 @@ public sealed class DrawerOutputTests
     public void ScopedGlobalDrawerWithoutCustomUIEmitsTodayOutput()
     {
         var (owner, buttons) = ScopedDrawer.Emit(GlobalWithoutCustomUIModel, Version);
-        CodeAssert.AreEqual(GlobalWithoutCustomUIOwner, owner);
-        CodeAssert.AreEqual(GlobalWithoutCustomUIButtons, buttons);
-    }
-
-    [Test]
-    public void ChainedDrawerWithCustomUIEmitsTodayOutput()
-    {
-        var (owner, buttons) = ChainedDrawer.Emit(WithCustomUIModel, Version);
-        CodeAssert.AreEqual(WithCustomUIOwner, owner);
-        CodeAssert.AreEqual(WithCustomUIButtons, buttons);
-    }
-
-    [Test]
-    public void ChainedGlobalDrawerWithoutCustomUIEmitsTodayOutput()
-    {
-        var (owner, buttons) = ChainedDrawer.Emit(GlobalWithoutCustomUIModel, Version);
         CodeAssert.AreEqual(GlobalWithoutCustomUIOwner, owner);
         CodeAssert.AreEqual(GlobalWithoutCustomUIButtons, buttons);
     }

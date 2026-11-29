@@ -1,6 +1,4 @@
-﻿#define SCOPED_DRAWER
-
-using System;
+﻿using System;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
@@ -17,41 +15,50 @@ internal static class CodeGenerator
 
     private static System.Version Version => Shared.Generator.Version.Current;
 
-    public static void GenerateDrawers(SourceProductionContext productionContext, ImmutableArray<DrawerModel> models,
-        Compilation compilation, ParseOptions options, SessionMemory memory)
-    {
+    public static void GenerateDrawers
+    (
+        in SourceProductionContext productionContext,
+        in ImmutableArray<DrawerModel> models,
+        Compilation compilation,
+        ParseOptions options,
+        SessionMemory memory
+    ) {
         memory.Retain(compilation, models.Select(static model => model.Identity));
 
-        foreach (var model in models)
+        foreach (ref readonly var model in models.AsSpan())
         {
             GenerateDrawer(productionContext, model, compilation, options, memory);
         }
     }
 
-    private static void GenerateDrawer(SourceProductionContext productionContext, DrawerModel model,
-        Compilation compilation, ParseOptions options, SessionMemory memory)
-    {
+    private static void GenerateDrawer
+    (
+        in SourceProductionContext productionContext,
+        DrawerModel model,
+        Compilation compilation,
+        ParseOptions options,
+        SessionMemory memory
+    ) {
         productionContext.CancellationToken.ThrowIfCancellationRequested();
 
-#if SCOPED_DRAWER
         var (ownerText, buttonsText) = ScopedDrawer.Emit(model, Version.ToString());
-#else
-        var (ownerText, buttonsText) = ChainedDrawer.Emit(model, Version.ToString());
-#endif
 
         var hintPrefix = CreateHintPrefix(model.Identity);
 
-        var result = new Session(memory, model.Identity)
+        var result = new Session { Memory = memory, Owner = model.Identity }
             .Add($"{hintPrefix}.g.cs", ownerText)
             .Add($"{hintPrefix}.buttons.g.cs", buttonsText)
             .Submit(compilation, options, productionContext.CancellationToken);
 
-        foreach (var file in result.Files)
+        foreach (ref readonly var file in result.Files.AsSpan())
         {
             productionContext.AddSource(file.HintName, file.Text);
         }
 
-        if (result.Diagnostic is { } diagnostic) productionContext.ReportDiagnostic(diagnostic);
+        if (result.Diagnostic is { } diagnostic)
+        {
+            productionContext.ReportDiagnostic(diagnostic);
+        }
     }
 
     private static string CreateHintPrefix(string identity)

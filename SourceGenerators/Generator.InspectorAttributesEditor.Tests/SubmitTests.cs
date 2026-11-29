@@ -125,9 +125,11 @@ public sealed class SubmitTests
         var compilation = GeneratorRun.CreateCompilation("");
         var file = "#if UNITY_EDITOR\ninternal class A { private Missing _m; }\n#endif";
 
-        var plain = new Session(new(), "Owner").Add("A.g.cs", file)
+        var plain = new Session { Memory = new(), Owner = "Owner" }
+            .Add("A.g.cs", file)
             .Submit(compilation, Microsoft.CodeAnalysis.CSharp.CSharpParseOptions.Default, CancellationToken.None);
-        var editor = new Session(new(), "Owner").Add("A.g.cs", file)
+        var editor = new Session { Memory = new(), Owner =  "Owner" }
+            .Add("A.g.cs", file)
             .Submit(compilation, GeneratorRun.EditorOptions, CancellationToken.None);
 
         Assert.That(plain.Diagnostic, Is.Null);
@@ -174,11 +176,13 @@ public sealed class SubmitTests
     public void MemoryKeepsAssembliesApart()
     {
         var memory = new SessionMemory();
-        new Session(memory, "Owner").Add("A.g.cs", "internal static class A { }")
+        new Session { Memory = memory, Owner = "Owner" }
+            .Add("A.g.cs", "internal static class A { }")
             .Submit(GeneratorRun.CreateCompilation("").WithAssemblyName("First"), GeneratorRun.EditorOptions,
                 CancellationToken.None);
 
-        var result = new Session(memory, "Owner").Add("A.g.cs", "internal class A { private Missing _m; }")
+        var result = new Session { Memory = memory, Owner = "Owner" }
+            .Add("A.g.cs", "internal class A { private Missing _m; }")
             .Submit(GeneratorRun.CreateCompilation("").WithAssemblyName("Second"), GeneratorRun.EditorOptions,
                 CancellationToken.None);
 
@@ -200,19 +204,25 @@ public sealed class SubmitTests
     [Test]
     public void CancelledSubmitStops()
     {
-        var session = new Session(new(), "Owner").Add("A.g.cs", "internal static class A { }");
+        var session = new Session { Memory = new(), Owner = "Owner" }
+            .Add("A.g.cs", "internal static class A { }");
+
         Assert.Throws<OperationCanceledException>(() => session.Submit(GeneratorRun.CreateCompilation(""),
             GeneratorRun.EditorOptions, new CancellationToken(true)));
     }
 
     private static SubmitResult Submit(SessionMemory memory, string owner, string userCode,
-        params (string HintName, string Text)[] files)
+        params ReadOnlySpan<(string HintName, string Text)> files)
     {
-        var session = new Session(memory, owner);
-
-        foreach (var (hintName, text) in files)
+        var session = new Session
         {
-            session.Add(hintName, text);
+            Memory = memory,
+            Owner = owner
+        };
+
+        foreach (ref readonly var current in files)
+        {
+            session.Add(current.HintName, current.Text);
         }
 
         return session.Submit(GeneratorRun.CreateCompilation(userCode), GeneratorRun.EditorOptions,

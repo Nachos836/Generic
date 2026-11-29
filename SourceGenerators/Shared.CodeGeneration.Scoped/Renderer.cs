@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
-namespace Shared.CodeGeneration.Scoped.Rendering;
+namespace Shared.CodeGeneration.Scoped;
 
 internal static class Renderer
 {
@@ -13,7 +13,9 @@ internal static class Renderer
     private const string LineBreak = "\n";
     private const string BlankLine = LineBreak + LineBreak;
 
-    public static string Render(CompilationUnitSyntax unit)
+    public static SyntaxAnnotation Gap { get; } = new("Shared.CodeGeneration.Scoped.Gap");
+
+    public static string Render(this CompilationUnitSyntax unit)
     {
         var normalized = unit.NormalizeWhitespace(Indentation, LineBreak, elasticTrivia: true);
         return TrimBeforeAdjoiningTokens(InsertGaps(normalized)).ToFullString();
@@ -29,17 +31,15 @@ internal static class Renderer
     }
 
     private static bool IsAdjoining(SyntaxToken token)
-    {
-        return token.IsMissing || token.Parent is ParameterListSyntax { Parent: BaseMethodDeclarationSyntax } list
-            && token == list.OpenParenToken;
-    }
+        => token.IsMissing || token.Parent is ParameterListSyntax { Parent: BaseMethodDeclarationSyntax } list
+        && token == list.OpenParenToken;
 
     private static SyntaxNode InsertGaps(SyntaxNode root)
     {
-        var gapTokens = new HashSet<SyntaxToken>(root.GetAnnotatedNodes(Lead.Gap)
+        var gapTokens = new HashSet<SyntaxToken>(root.GetAnnotatedNodes(Gap)
             .Where(static node => node is not StructuredTriviaSyntax)
             .Select(static node => node.GetFirstToken())
-            .Concat(root.GetAnnotatedTokens(Lead.Gap)));
+            .Concat(root.GetAnnotatedTokens(Gap)));
 
         var tokens = root.DescendantTokens()
             .Where(token => gapTokens.Contains(token) || token.LeadingTrivia.Any(IsGap));
@@ -78,7 +78,5 @@ internal static class Renderer
     }
 
     private static bool IsGap(SyntaxTrivia trivia)
-    {
-        return trivia.HasAnnotation(Lead.Gap) || trivia.GetStructure()?.HasAnnotation(Lead.Gap) is true;
-    }
+        => trivia.HasAnnotation(Gap) || trivia.GetStructure()?.HasAnnotation(Gap) is true;
 }

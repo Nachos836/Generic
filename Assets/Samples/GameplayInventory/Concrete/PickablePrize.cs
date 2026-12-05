@@ -11,18 +11,22 @@ namespace Generic.Samples.GameplayInventory.Concrete
     }
 
     [Serializable]
-    internal sealed class PickablePrize : IPickableItem<Prize>
+    internal sealed class PickablePrize : Item.IPickable<Prize>
     {
         [SerializeField] private int _place = 1;
         [SerializeField] private string _reason = "You are the best!";
 
-        void IPickableItem<Prize>.Accept(Inventory inventory, Action<Inventory, Prize> callback)
+        void Item.IPickable<Prize>.Accept(Item.Inventory inventory)
         {
-            callback(inventory, new Prize
+            _ = ref inventory.Read<Prize>(out var token);
+            if (token == 0)
             {
-                Place = _place,
-                Reason = _reason
-            });
+                inventory.TryAdd(new Prize
+                {
+                    Place = _place,
+                    Reason = _reason
+                }, out _);
+            }
         }
     }
 }

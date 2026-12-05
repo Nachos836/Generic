@@ -7,10 +7,13 @@ namespace Generic.Samples.GameplayInventory.Concrete
     {
         private static void Try()
         {
-            using var inventory = new Inventory();
+            using var inventory = new Item.Inventory();
 
-            var money = inventory.Read<Money>();
-            inventory.Write(new Money { Amount = money.Amount + 42 });
+            inventory.TryAdd(new Money { Amount = 1 }, out var token);
+
+            var held = inventory.Read<Money>(out token);
+
+            if (inventory.TryWrite(new Money { Amount = held.Amount + 42 }, ref token) is false) return;
         }
     }
 }

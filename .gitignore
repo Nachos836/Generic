@@ -59,6 +59,9 @@ ExportedObj/
 
 # Unity3D generated file on crash reports
 sysinfo.txt
+mono_crash.*.json
+/[Aa]ssets/_[Rr]ecovery/
+/[Aa]ssets/_[Rr]ecovery.meta
 
 # Builds
 *.apk
@@ -71,6 +74,24 @@ crashlytics-build.properties
 
 # Packed Addressables
 /[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*.bin*
+/[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/link.xml*
+/[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/Windows*
+
+# Temporary auto-generated Android Assets
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# MacOS
+*.DS_Store
+
+# Debug Info
+.utmp/
+
+# DOTS
+/[Aa]ssets/[Ss]cene[Dd]ependency[Cc]ache*
+
+# UnityHub
+/[Uu]nity[Hh]ub/*
 
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta

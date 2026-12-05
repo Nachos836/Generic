@@ -109,10 +109,11 @@ namespace Generic.Samples.GameplayInventory
         public bool TryWrite<TItem>(in TItem item) where TItem : unmanaged, IItem
         {
             var type = Item.GetType<TItem>();
-            if (_map.ContainsKey(type) is false) return false;
+            ref var value = ref _map.TryGetRefValue(type);
+            if (Unsafe.IsNullRef(ref value)) return false;
 
             var union = item.ToUnion();
-            _map[type] = union;
+            value = union;
 
             ItemsChanged?.Invoke();
             return true;
@@ -124,6 +125,8 @@ namespace Generic.Samples.GameplayInventory
             var union = item.ToUnion();
 
             _map.SetValue(in type, in union);
+
+            ItemsChanged?.Invoke();
         }
 
         public void Dispose()

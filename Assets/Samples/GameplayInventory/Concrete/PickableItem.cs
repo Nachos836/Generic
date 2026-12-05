@@ -1,4 +1,6 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 using System.Diagnostics;
 using Generic.Core;
 using InspectorAttributes;
@@ -8,13 +10,13 @@ namespace Generic.Samples.GameplayInventory.Concrete
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Collider))]
-    internal sealed class PickableItem : MonoBehaviour, IPickableItem
+    internal sealed class Pickable : MonoBehaviour, Item.IPickable
     {
         [ReadOnly]
         [SerializeField] private GameObject _root = default!;
         [Required]
         [InspectableReference]
-        [SerializeReference] private IPickableItem _pickableItem = default!;
+        [SerializeReference] private Item.IPickable _pickable = default!;
 
         private IDisposable? _pickHandler;
 
@@ -38,9 +40,9 @@ namespace Generic.Samples.GameplayInventory.Concrete
             _pickHandler = null;
         }
 
-        void IPickableItem.ProvideTo(Inventory inventory)
+        void Item.IPickable.ProvideTo(Inventory inventory)
         {
-            _pickableItem.ProvideTo(inventory);
+            _pickable.ProvideTo(inventory);
 
             _pickHandler?.Dispose();
             _pickHandler = null;

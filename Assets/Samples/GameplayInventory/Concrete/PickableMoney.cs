@@ -10,11 +10,11 @@ namespace Generic.Samples.GameplayInventory.Concrete
     }
 
     [Serializable]
-    internal sealed class PickableMoney : IPickableItem<Money>
+    internal sealed class PickableMoney : Item.IPickable<Money>
     {
         [SerializeField] private SerializableDecimal _nominalPrice = 1.0m;
 
-        void IPickableItem<Money>.Accept(Inventory inventory, Action<Inventory, Money> callback)
+        void Item.IPickable<Money>.Accept(Inventory inventory, Action<Inventory, Money> callback)
         {
             callback(inventory, new Money
             {

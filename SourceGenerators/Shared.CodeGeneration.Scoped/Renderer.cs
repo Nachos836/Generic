@@ -1,82 +1,156 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics.Contracts;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
 namespace Shared.CodeGeneration.Scoped;
 
 internal static class Renderer
 {
-    private const string Indentation = "\t";
-    private const string LineBreak = "\n";
-    private const string BlankLine = LineBreak + LineBreak;
-
-    public static SyntaxAnnotation Gap { get; } = new("Shared.CodeGeneration.Scoped.Gap");
-
-    public static string Render(this CompilationUnitSyntax unit)
+    extension(CompilationUnitSyntax unit)
     {
-        var normalized = unit.NormalizeWhitespace(Indentation, LineBreak, elasticTrivia: true);
-        return TrimBeforeAdjoiningTokens(InsertGaps(normalized)).ToFullString();
+        public string Render() => unit.MarkTokens()
+            .NormalizeWhitespace(eol: Line.Break.ToFullString())
+            .AddBlankLines()
+            .JoinLines()
+            .Accept(PostfixExclamationRewriter.Instance)!
+            .ToFullString();
     }
+}
 
-    private static SyntaxNode TrimBeforeAdjoiningTokens(SyntaxNode root)
+file sealed class PostfixExclamationRewriter : CSharpSyntaxRewriter
+{
+    public static CSharpSyntaxRewriter Instance { get; } = new PostfixExclamationRewriter();
+
+    public override SyntaxNode? VisitPostfixUnaryExpression(PostfixUnaryExpressionSyntax node)
     {
-        var tokens = root.DescendantTokens()
-            .Where(static token => IsAdjoining(token.GetNextToken(includeZeroWidth: true)));
-        return root.ReplaceTokens(tokens, static (original, _) => original.WithTrailingTrivia(
-            original.TrailingTrivia.Reverse().SkipWhile(static item => item.IsKind(SyntaxKind.WhitespaceTrivia))
-                .Reverse()));
-    }
-
-    private static bool IsAdjoining(SyntaxToken token)
-        => token.IsMissing || token.Parent is ParameterListSyntax { Parent: BaseMethodDeclarationSyntax } list
-        && token == list.OpenParenToken;
-
-    private static SyntaxNode InsertGaps(SyntaxNode root)
-    {
-        var gapTokens = new HashSet<SyntaxToken>(root.GetAnnotatedNodes(Gap)
-            .Where(static node => node is not StructuredTriviaSyntax)
-            .Select(static node => node.GetFirstToken())
-            .Concat(root.GetAnnotatedTokens(Gap)));
-
-        var tokens = root.DescendantTokens()
-            .Where(token => gapTokens.Contains(token) || token.LeadingTrivia.Any(IsGap));
-        return root.ReplaceTokens(tokens,
-            (original, _) => original.WithLeadingTrivia(BuildGappedTrivia(original, gapTokens)));
-    }
-
-    private static List<SyntaxTrivia> BuildGappedTrivia(SyntaxToken token, HashSet<SyntaxToken> gapTokens)
-    {
-        var previous = token.GetPreviousToken(includeZeroWidth: true);
-        var opensScope = previous == default || previous.IsKind(SyntaxKind.OpenBraceToken);
-        var trivia = new List<SyntaxTrivia>();
-
-        foreach (var item in token.LeadingTrivia)
+        if (node.IsKind(SyntaxKind.SuppressNullableWarningExpression))
         {
-            if (IsGap(item)) AddBlankLine(trivia, previous.TrailingTrivia.ToFullString(), opensScope);
-            trivia.Add(item);
+            return node
+                .WithOperand(node.Operand.WithoutTrailingTrivia())
+                .WithOperatorToken(node.OperatorToken.WithLeadingTrivia(SyntaxTriviaList.Empty));
         }
 
-        if (gapTokens.Contains(token)) AddBlankLine(trivia, previous.TrailingTrivia.ToFullString(), opensScope);
-        return trivia;
+        return base.VisitPostfixUnaryExpression(node);
     }
+}
 
-    private static void AddBlankLine(List<SyntaxTrivia> trivia, string previousLine, bool opensScope)
+/// <remarks>
+/// The normalizer drops spacing trivia along with the marks on it, yet keeps the annotations of tokens.
+/// So the marks move to their tokens first, and take effect once the code is normalized.
+/// </remarks>
+file static class RendererExtensions
+{
+    private const string BlankBeforeToken = "Line.Blank.Leading";
+    private const string BlankAfterToken = "Line.Blank.Trailing";
+
+    extension<TNode>(TNode node) where TNode : SyntaxNode
     {
-        var lineStart = trivia.Count;
-        while (lineStart > 0 && trivia[lineStart - 1].IsKind(SyntaxKind.WhitespaceTrivia)) lineStart--;
+        [Pure]
+        public TNode MarkTokens()
+        {
+            var marked = node.DescendantTokens()
+                .Where(static token => token.LeadingTrivia.Any(IsMark) || token.TrailingTrivia.Any(IsMark));
 
-        var textBefore = string.Concat(trivia.Take(lineStart).Select(static item => item.ToFullString()));
-        if (opensScope && textBefore.Trim().Length == 0) return;
+            return node.ReplaceTokens(marked, computeReplacementToken: static (_, rewritten) => rewritten
+                .WithAdditionalAnnotations(
+                [
+                    .. FindBlankLines(rewritten.LeadingTrivia, BlankBeforeToken),
+                    .. FindBlankLines(rewritten.TrailingTrivia, BlankAfterToken),
+                    .. rewritten.LeadingTrivia.SelectMany(static trivia => trivia.GetAnnotations(Line.JoinKind))
+                ]));
+        }
 
-        var squeezed = (previousLine + textBefore).Replace(" ", string.Empty).Replace(Indentation, string.Empty);
-        if (squeezed.EndsWith(BlankLine)) return;
+        [Pure]
+        public TNode AddBlankLines()
+        {
+            var marked = node.DescendantTokens()
+                .Where(static token => token.HasAnnotations(BlankBeforeToken) || token.HasAnnotations(BlankAfterToken));
 
-        trivia.Insert(lineStart, EndOfLine(LineBreak));
+            return node.ReplaceTokens(marked, computeReplacementToken: static (_, rewritten) => rewritten
+                .WithLeadingTrivia(InsertBlankLines(rewritten.LeadingTrivia, rewritten.GetAnnotations(BlankBeforeToken)))
+                .WithTrailingTrivia(InsertBlankLines(rewritten.TrailingTrivia, rewritten.GetAnnotations(BlankAfterToken))));
+        }
+
+        /// <summary>Joins the marked lines, unless a comment or a directive stands between them.</summary>
+        [Pure]
+        public TNode JoinLines()
+        {
+            var lines = node.GetText().Lines;
+            var joined = node.DescendantTokens()
+                .Where(token => token.HasAnnotations(Line.JoinKind) && CanJoin(token, lines))
+                .ToImmutableHashSet();
+            var previous = joined.Select(static token => token.GetPreviousToken())
+                .ToImmutableHashSet();
+
+            return node.ReplaceTokens(joined.Union(previous), computeReplacementToken: (original, rewritten) =>
+            {
+                if (joined.Contains(original)) rewritten = rewritten.WithLeadingTrivia(SyntaxTriviaList.Empty);
+                if (previous.Contains(original)) rewritten = rewritten.WithTrailingTrivia(Space);
+
+                return rewritten;
+            });
+        }
     }
 
-    private static bool IsGap(SyntaxTrivia trivia)
-        => trivia.HasAnnotation(Gap) || trivia.GetStructure()?.HasAnnotation(Gap) is true;
+    private static bool IsMark(SyntaxTrivia trivia)
+        => trivia.HasAnnotations(Line.BlankKind) || trivia.HasAnnotations(Line.JoinKind);
+
+    private static bool IsSpacing(SyntaxTrivia trivia) => trivia.FullSpan.Length == 0
+        || trivia.IsKind(SyntaxKind.WhitespaceTrivia)
+        || trivia.IsKind(SyntaxKind.EndOfLineTrivia);
+
+    /// <summary>Remembers each blank line by the number of comments and directives before it.</summary>
+    private static IEnumerable<SyntaxAnnotation> FindBlankLines(SyntaxTriviaList triviaList, string kind)
+        => triviaList.Select((trivia, index) => (Trivia: trivia, Index: index))
+            .Where(static item => item.Trivia.HasAnnotations(Line.BlankKind))
+            .Select(item => triviaList.Take(item.Index).Count(static trivia => IsSpacing(trivia) is false))
+            .Select(position => new SyntaxAnnotation(kind, position.ToString(CultureInfo.InvariantCulture)));
+
+    private static SyntaxTriviaList InsertBlankLines(SyntaxTriviaList triviaList, IEnumerable<SyntaxAnnotation> blankLines)
+    {
+        var positions = blankLines.Select(static blank => int.Parse(blank.Data!, CultureInfo.InvariantCulture))
+            .ToImmutableHashSet();
+        var result = new List<SyntaxTrivia>(triviaList.Count + positions.Count);
+        var position = 0;
+
+        foreach (var trivia in triviaList)
+        {
+            if (IsSpacing(trivia) is false) InsertAt(position++);
+
+            result.Add(trivia);
+        }
+
+        InsertAt(position);
+
+        return TriviaList(result);
+
+        void InsertAt(int current)
+        {
+            if (positions.Contains(current) is false) return;
+
+            var indented = result.Count > 0 && result.Last().IsKind(SyntaxKind.WhitespaceTrivia);
+            result.Insert(indented ? result.Count - 1 : result.Count, Line.Break);
+        }
+    }
+
+    private static bool CanJoin(SyntaxToken token, TextLineCollection lines)
+    {
+        var previous = token.GetPreviousToken();
+
+        if (previous.TrailingTrivia.Concat(token.LeadingTrivia).All(IsSpacing) is false) return false;
+        if (token.HasAnnotation(Line.Always)) return true;
+
+        var before = previous.Span.End - lines.GetLineFromPosition(previous.SpanStart).Start;
+        var after = lines.GetLineFromPosition(token.SpanStart).End - token.SpanStart;
+
+        return before + Space.FullSpan.Length + after <= Line.MaxLength;
+    }
 }

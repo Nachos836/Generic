@@ -7,6 +7,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shared", "Shared", "{A1FE0D
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Shared.UnityBridge", "..\Shared.UnityBridge\Shared.UnityBridge.shproj", "{DE4F506B-6C05-4669-9278-7E9B0D0830A1}"
 EndProject
+Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Shared.ThirdParty", "..\Shared.ThirdParty\Shared.ThirdParty.shproj", "{EA107007-E3A8-4D75-8019-BB6E1AC3AB2C}"
+EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Shared.DotNetCompatibility", "..\Shared.DotNetCompatibility\Shared.DotNetCompatibility.shproj", "{AC3BF21B-BBB4-4329-8090-78D1A089128D}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Shared.Generator", "..\Shared.Generator\Shared.Generator.shproj", "{7590A803-BEB4-49D2-8545-F6BCCB585AD0}"
@@ -18,6 +20,12 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Generator.InspectorAttributesEditor", "..\Generator.InspectorAttributesEditor\Generator.InspectorAttributesEditor.csproj", "{E88924FE-38AA-4237-97DE-CDC332C0021F}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Generator.InspectorAttributesEditor.Tests", "..\Generator.InspectorAttributesEditor.Tests\Generator.InspectorAttributesEditor.Tests.csproj", "{967D4759-F131-4196-8D7C-FE3B74583E30}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Generator.Inventory", "Generator.Inventory", "{000C2736-3635-424C-8E70-4F3B5BFDFF5D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Generator.Inventory", "..\Generator.Inventory\Generator.Inventory.csproj", "{DFAF1284-9AF0-44A3-9E83-0F43D2BEAF2E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Generator.Inventory.Tests", "..\Generator.Inventory.Tests\Generator.Inventory.Tests.csproj", "{EB552747-62E8-49C1-9424-847E168C48BB}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -33,6 +41,16 @@ Global
 		{E88924FE-38AA-4237-97DE-CDC332C0021F}.Release|Any CPU.Deploy.0 = Release|Any CPU
 		{967D4759-F131-4196-8D7C-FE3B74583E30}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{967D4759-F131-4196-8D7C-FE3B74583E30}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{967D4759-F131-4196-8D7C-FE3B74583E30}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DFAF1284-9AF0-44A3-9E83-0F43D2BEAF2E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DFAF1284-9AF0-44A3-9E83-0F43D2BEAF2E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DFAF1284-9AF0-44A3-9E83-0F43D2BEAF2E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DFAF1284-9AF0-44A3-9E83-0F43D2BEAF2E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DFAF1284-9AF0-44A3-9E83-0F43D2BEAF2E}.Debug|Any CPU.Deploy.0 = Debug|Any CPU
+		{EB552747-62E8-49C1-9424-847E168C48BB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EB552747-62E8-49C1-9424-847E168C48BB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EB552747-62E8-49C1-9424-847E168C48BB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EB552747-62E8-49C1-9424-847E168C48BB}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -41,9 +59,12 @@ Global
 		{E88924FE-38AA-4237-97DE-CDC332C0021F} = {2794A6AE-FA02-499C-95CC-22C618763A32}
 		{967D4759-F131-4196-8D7C-FE3B74583E30} = {2794A6AE-FA02-499C-95CC-22C618763A32}
 		{DE4F506B-6C05-4669-9278-7E9B0D0830A1} = {A1FE0DF2-D899-4DC6-A926-BE1782292A80}
+		{EA107007-E3A8-4D75-8019-BB6E1AC3AB2C} = {A1FE0DF2-D899-4DC6-A926-BE1782292A80}
 		{AC3BF21B-BBB4-4329-8090-78D1A089128D} = {A1FE0DF2-D899-4DC6-A926-BE1782292A80}
 		{7590A803-BEB4-49D2-8545-F6BCCB585AD0} = {A1FE0DF2-D899-4DC6-A926-BE1782292A80}
 		{8890B0DF-7527-4942-A91B-8063F189AC68} = {A1FE0DF2-D899-4DC6-A926-BE1782292A80}
+		{DFAF1284-9AF0-44A3-9E83-0F43D2BEAF2E} = {000C2736-3635-424C-8E70-4F3B5BFDFF5D}
+		{EB552747-62E8-49C1-9424-847E168C48BB} = {000C2736-3635-424C-8E70-4F3B5BFDFF5D}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {9AFDEBDD-D893-4EAD-98EC-67EB384C1EC0}
@@ -52,6 +73,7 @@ Global
 		..\Shared.Generator\Shared.Generator.projitems*{7590a803-beb4-49d2-8545-f6bccb585ad0}*SharedItemsImports = 13
 		..\Shared.DotNetCompatibility\Shared.DotNetCompatibility.projitems*{ac3bf21b-bbb4-4329-8090-78d1a089128d}*SharedItemsImports = 13
 		..\Shared.UnityBridge\Shared.UnityBridge.projitems*{de4f506b-6c05-4669-9278-7e9b0d0830a1}*SharedItemsImports = 13
+		..\Shared.ThirdParty\Shared.ThirdParty.projitems*{ea107007-e3a8-4d75-8019-bb6e1ac3ab2c}*SharedItemsImports = 13
 		..\Shared.CodeGeneration.Scoped\Shared.CodeGeneration.Scoped.projitems*{8890b0df-7527-4942-a91b-8063f189ac68}*SharedItemsImports = 13
 		..\Shared.CodeGeneration.Scoped\Shared.CodeGeneration.Scoped.projitems*{e88924fe-38aa-4237-97de-cdc332c0021f}*SharedItemsImports = 5
 		..\Shared.CodeGeneration.Chained\Shared.CodeGeneration.Chained.projitems*{78d89f0b-b3ff-4d98-9017-b64bc20fbc87}*SharedItemsImports = 13
@@ -61,5 +83,6 @@ Global
 	EndGlobalSection
 	GlobalSection(RiderSharedRunConfigurations) = postSolution
 		File = ..\Generator.InspectorAttributesEditor\.run\Publish Generator.InspectorAttributesEditor to UnityPackage.run.xml
+		File = ..\Generator.Inventory\.run\Publish Generator.Inventory to UnityPackage.run.xml
 	EndGlobalSection
 EndGlobal

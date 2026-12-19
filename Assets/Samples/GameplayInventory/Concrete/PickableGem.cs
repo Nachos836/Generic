@@ -27,8 +27,7 @@ namespace Generic.Samples.GameplayInventory.Concrete
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 var updated = new Gem { Amount = current.Amount + _amount };
-                if (inventory.TryWrite(in updated, ref token))
-                    return;
+                if (inventory.TryWrite(in updated, ref token)) return;
 
                 current = ref inventory.Read<Gem>(out token);
             }

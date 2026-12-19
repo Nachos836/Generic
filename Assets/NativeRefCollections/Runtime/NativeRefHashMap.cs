@@ -41,10 +41,12 @@ namespace NativeRefCollections
         /// <summary>Rents a map over its own allocation, for the times the caller holds the pointer.</summary>
         internal static NativeRefHashMap<TKey, TValue>* Alloc(int initialCapacity, AllocatorManager.AllocatorHandle allocator)
         {
-            var map = (NativeRefHashMap<TKey, TValue>*)AllocatorManager.Allocate(
-                allocator,
-                sizeof(NativeRefHashMap<TKey, TValue>),
-                UnsafeUtility.AlignOf<NativeRefHashMap<TKey, TValue>>());
+            var map = (NativeRefHashMap<TKey, TValue>*)AllocatorManager.Allocate
+            (
+                handle: allocator,
+                itemSizeInBytes: sizeof(NativeRefHashMap<TKey, TValue>),
+                alignmentInBytes: UnsafeUtility.AlignOf<NativeRefHashMap<TKey, TValue>>()
+            );
 
             map->_table = Storage<TKey, TValue>.Alloc(initialCapacity, allocator);
             return map;
@@ -60,8 +62,13 @@ namespace NativeRefCollections
             Storage<TKey, TValue>.Free(map->_table);
             map->_table = null;
 
-            AllocatorManager.Free(allocator, map,
-                sizeof(NativeRefHashMap<TKey, TValue>), UnsafeUtility.AlignOf<NativeRefHashMap<TKey, TValue>>());
+            AllocatorManager.Free
+            (
+                handle: allocator,
+                pointer: map,
+                itemSizeInBytes: sizeof(NativeRefHashMap<TKey, TValue>),
+                alignmentInBytes: UnsafeUtility.AlignOf<NativeRefHashMap<TKey, TValue>>()
+            );
         }
 
         public void Dispose()
@@ -71,10 +78,6 @@ namespace NativeRefCollections
             Storage<TKey, TValue>.Free(_table);
             _table = null;
         }
-
-        // -----------------------------------------------------------------------
-        // State
-        // -----------------------------------------------------------------------
 
         public readonly bool IsCreated
         {
@@ -159,10 +162,6 @@ namespace NativeRefCollections
         {
             if (IsCreated) _table->TrimExcess();
         }
-
-        // -----------------------------------------------------------------------
-        // Enumeration
-        // -----------------------------------------------------------------------
 
         /// <summary>Walks the entries, each carrying the version guarding it.</summary>
         public readonly Enumerator GetEnumerator() => new(_table);

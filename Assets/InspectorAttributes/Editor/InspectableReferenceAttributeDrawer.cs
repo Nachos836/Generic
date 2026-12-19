@@ -543,10 +543,7 @@ namespace InspectorAttributes.Editor
             var direct = hostType.GetField(property.propertyPath, Public | NonPublic | Instance);
             if (direct != null) return direct.FieldType;
 
-            if (TryResolveFieldTypeFromParentProperty(property, out var fromParent))
-            {
-                return fromParent;
-            }
+            if (TryResolveFieldTypeFromParentProperty(property, out var fromParent)) return fromParent;
 
             return ResolveFieldTypeFromPath(hostType, property.propertyPath);
         }

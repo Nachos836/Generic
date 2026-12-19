@@ -70,41 +70,41 @@ public sealed class DrawerOutputTests
 
         namespace Generic.Samples
         {
-        	[ExcludeFromCodeCoverage]
-        	[DebuggerNonUserCode]
-        	[GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
-        	partial class BehaviourWithButtonAttribute
-        	{
-        		[ExcludeFromCodeCoverage]
-        		[DebuggerNonUserCode]
-        		[GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
-        		[CustomEditor(typeof(BehaviourWithButtonAttribute))]
-        		internal sealed partial class Drawer : Editor
-        		{
-        			public override VisualElement CreateInspectorGUI()
-        			{
-        				var root = new VisualElement();
-        				var defaultRoot = new VisualElement();
-        				var customRoot = new VisualElement();
+            [ExcludeFromCodeCoverage]
+            [DebuggerNonUserCode]
+            [GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
+            partial class BehaviourWithButtonAttribute
+            {
+                [ExcludeFromCodeCoverage]
+                [DebuggerNonUserCode]
+                [GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
+                [CustomEditor(typeof(BehaviourWithButtonAttribute))]
+                internal sealed partial class Drawer : Editor
+                {
+                    public override VisualElement CreateInspectorGUI()
+                    {
+                        var root = new VisualElement();
+                        var defaultRoot = new VisualElement();
+                        var customRoot = new VisualElement();
 
-        				UnityEditor.UIElements.InspectorElement.FillDefaultInspector(defaultRoot, serializedObject, this);
+                        UnityEditor.UIElements.InspectorElement.FillDefaultInspector(defaultRoot, serializedObject, this);
 
-        				WhenButtonAttributeDetected(customRoot);
-        				ApplyCustomUIProcessing(ref defaultRoot, ref customRoot);
+                        WhenButtonAttributeDetected(customRoot);
+                        ApplyCustomUIProcessing(ref defaultRoot, ref customRoot);
 
-        				root.Add(defaultRoot);
-        				root.Add(customRoot);
+                        root.Add(defaultRoot);
+                        root.Add(customRoot);
 
-        				return root;
-        			}
+                        return root;
+                    }
 
-        			[Conditional("INSPECTOR_BUTTONS_REQUIRED")]
-        			private partial void WhenButtonAttributeDetected(VisualElement root);
+                    [Conditional("INSPECTOR_BUTTONS_REQUIRED")]
+                    private partial void WhenButtonAttributeDetected(VisualElement root);
 
-        			[Conditional("INSPECTOR_CUSTOM_UI_REQUIRED")]
-        			private partial void ApplyCustomUIProcessing(ref VisualElement defaultRoot, ref VisualElement customRoot);
-        		}
-        	}
+                    [Conditional("INSPECTOR_CUSTOM_UI_REQUIRED")]
+                    private partial void ApplyCustomUIProcessing(ref VisualElement defaultRoot, ref VisualElement customRoot);
+                }
+            }
         }
 
         #endif
@@ -122,18 +122,18 @@ public sealed class DrawerOutputTests
 
         namespace Generic.Samples
         {
-        	partial class BehaviourWithButtonAttribute
-        	{
-        		partial class Drawer
-        		{
-        			private partial void WhenButtonAttributeDetected(VisualElement root)
-        			{
-        				var targetTyped = (BehaviourWithButtonAttribute)target;
+            partial class BehaviourWithButtonAttribute
+            {
+                partial class Drawer
+                {
+                    private partial void WhenButtonAttributeDetected(VisualElement root)
+                    {
+                        var targetTyped = (BehaviourWithButtonAttribute)target;
 
-        				root.Add(new Button(() => targetTyped.Test()) { text = "Cyka!" });
-        			}
-        		}
-        	}
+                        root.Add(new Button(() => targetTyped.Test()) { text = "Cyka!" });
+                    }
+                }
+            }
         }
 
         #endif
@@ -159,39 +159,39 @@ public sealed class DrawerOutputTests
         [GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
         partial class Spawner
         {
-        	[ExcludeFromCodeCoverage]
-        	[DebuggerNonUserCode]
-        	[GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
-        	[CustomEditor(typeof(Spawner))]
-        	internal sealed partial class Drawer : Editor
-        	{
-        		public override VisualElement CreateInspectorGUI()
-        		{
-        			var root = new VisualElement();
-        			var defaultRoot = new VisualElement();
-        			var customRoot = new VisualElement();
+            [ExcludeFromCodeCoverage]
+            [DebuggerNonUserCode]
+            [GeneratedCode("Generator.InspectorAttributesEditor", "{{Version}}")]
+            [CustomEditor(typeof(Spawner))]
+            internal sealed partial class Drawer : Editor
+            {
+                public override VisualElement CreateInspectorGUI()
+                {
+                    var root = new VisualElement();
+                    var defaultRoot = new VisualElement();
+                    var customRoot = new VisualElement();
 
-        			UnityEditor.UIElements.InspectorElement.FillDefaultInspector(defaultRoot, serializedObject, this);
+                    UnityEditor.UIElements.InspectorElement.FillDefaultInspector(defaultRoot, serializedObject, this);
 
-        			WhenButtonAttributeDetected(customRoot);
-        			ApplyCustomUIProcessing(ref defaultRoot, ref customRoot);
+                    WhenButtonAttributeDetected(customRoot);
+                    ApplyCustomUIProcessing(ref defaultRoot, ref customRoot);
 
-        			root.Add(defaultRoot);
-        			root.Add(customRoot);
+                    root.Add(defaultRoot);
+                    root.Add(customRoot);
 
-        			return root;
-        		}
+                    return root;
+                }
 
-        		[Conditional("INSPECTOR_BUTTONS_REQUIRED")]
-        		private partial void WhenButtonAttributeDetected(VisualElement root);
+                [Conditional("INSPECTOR_BUTTONS_REQUIRED")]
+                private partial void WhenButtonAttributeDetected(VisualElement root);
        
-        		[Conditional("INSPECTOR_CUSTOM_UI_REQUIRED")]
-        		private void ApplyCustomUIProcessing(ref VisualElement defaultRoot, ref VisualElement customRoot)
-        		{
-        			// Custom UI Processing will not be applied ...
-        			return;
-        		}
-        	}
+                [Conditional("INSPECTOR_CUSTOM_UI_REQUIRED")]
+                private void ApplyCustomUIProcessing(ref VisualElement defaultRoot, ref VisualElement customRoot)
+                {
+                    // Custom UI Processing will not be applied ...
+                    return;
+                }
+            }
         }
 
         #endif
@@ -209,16 +209,16 @@ public sealed class DrawerOutputTests
 
         partial class Spawner
         {
-        	partial class Drawer
-        	{
-        		private partial void WhenButtonAttributeDetected(VisualElement root)
-        		{
-        			var targetTyped = (Spawner)target;
+            partial class Drawer
+            {
+                private partial void WhenButtonAttributeDetected(VisualElement root)
+                {
+                    var targetTyped = (Spawner)target;
 
-        			root.Add(new Button(() => targetTyped.@event()) { text = "Clear" });
-        			root.Add(new Button(() => targetTyped.Spawn()) { text = "Spawn \"all\"" });
-        		}
-        	}
+                    root.Add(new Button(() => targetTyped.@event()) { text = "Clear" });
+                    root.Add(new Button(() => targetTyped.Spawn()) { text = "Spawn \"all\"" });
+                }
+            }
         }
 
         #endif
@@ -230,7 +230,7 @@ public sealed class DrawerOutputTests
         NamespaceName = "Generic.Samples",
         OwnerName = "BehaviourWithButtonAttribute",
         RequiresCustomUI = true,
-        Buttons = [new ButtonModel { Name = "Test", Label = "Cyka!" }]
+        InitButtons = [new ButtonModel { Name = "Test", Label = "Cyka!" }]
     };
 
     private static readonly DrawerModel GlobalWithoutCustomUIModel = new()
@@ -239,7 +239,7 @@ public sealed class DrawerOutputTests
         NamespaceName = "",
         OwnerName = "Spawner",
         RequiresCustomUI = false,
-        Buttons =
+        InitButtons =
         [
             new ButtonModel { Name = "@event", Label = "Clear" },
             new ButtonModel { Name = "Spawn", Label = "Spawn \"all\"" }

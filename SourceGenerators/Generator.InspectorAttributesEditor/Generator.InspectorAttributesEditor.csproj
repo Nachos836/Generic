@@ -19,19 +19,21 @@
         <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
 
         <Deterministic>true</Deterministic>
+
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
     <ItemGroup>
         <!-- "4.10.0 is the latest working version for Unity 6000.6.*" -->
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.10.0" PrivateAssets="all" ExcludeAssets="runtime" />
-        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="4.10.0" PrivateAssets="all" ExcludeAssets="runtime" />
+        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="4.14.0" PrivateAssets="all" ExcludeAssets="runtime" />
     </ItemGroup>
 
     <Import Project="..\Shared.UnityBridge\Shared.UnityBridge.projitems" Label="Shared" />
     <Import Project="..\Shared.DotNetCompatibility\Shared.DotNetCompatibility.projitems" Label="Shared" />
     <Import Project="..\Shared.Generator\Shared.Generator.projitems" Label="Shared" />
     <Import Project="..\Shared.CodeGeneration.Scoped\Shared.CodeGeneration.Scoped.projitems" Label="Shared" />
-    
+
     <Target Name="SetVersionFromPackageJson" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo">
         <PropertyGroup>
             <!-- Getting UnityPackage JSON -->
@@ -51,7 +53,7 @@
             <FileVersion>$(PackageVersion)</FileVersion>
         </PropertyGroup>
 </Target>
-    
+
 
 
 </Project>

@@ -115,7 +115,7 @@ internal sealed class ButtonAnalysis
                 NamespaceName = namespaceName,
                 OwnerName = EscapeIdentifier(owner.Name),
                 RequiresCustomUI = requiresCustomUI,
-                Buttons =
+                InitButtons =
                 [
                     new ButtonModel
                     {

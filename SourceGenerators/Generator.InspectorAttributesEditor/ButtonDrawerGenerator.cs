@@ -46,7 +46,7 @@ public sealed class ButtonDrawerGenerator : IIncrementalGenerator
 
                     var owner = group.First();
 
-                    var buttons = group.SelectMany(static model => model.Buttons)
+                    var buttons = group.SelectMany(static model => model.Buttons.Values)
                         .OrderBy(static button => button.Name, StringComparer.Ordinal)
                         .ToImmutableArray();
 
@@ -56,7 +56,7 @@ public sealed class ButtonDrawerGenerator : IIncrementalGenerator
                         NamespaceName = owner.NamespaceName,
                         OwnerName = owner.OwnerName,
                         RequiresCustomUI = owner.RequiresCustomUI,
-                        Buttons = buttons
+                        InitButtons = buttons
                     });
                 }
 

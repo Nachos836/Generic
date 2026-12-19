@@ -42,9 +42,18 @@
     dotnet publish SourceGenerators/Generator.InspectorAttributesEditor/Generator.InspectorAttributesEditor.csproj -c Release -f netstandard2.0 -o Assets/InspectorAttributes/Runtime/Roslyn/
     ```
 
+- Publish the inventory generator the same way, after a bump of the Inventory package version:
+  - the Rider run configuration `Publish Generator.Inventory to UnityPackage`;
+  - this command, which runs the same publish from a terminal:
+
+    ```bash
+    dotnet publish SourceGenerators/Generator.Inventory/Generator.Inventory.csproj -c Release -f netstandard2.0 -o Assets/Inventory/Runtime/Roslyn/
+    ```
+
 - Bump the InspectorAttributes package version before you publish the generator DLL.
 - Change an attribute in the generator's `InspectorAttributes` folder with its runtime twin.
 - Add each Unity type the generator names to `Shared.UnityBridge` as an empty stub.
+- Add each type of our own packages the generator names to `Shared.ThirdParty` as an empty stub.
 - Pin `Microsoft.CodeAnalysis.*` to the Roslyn version of the project's editor: 4.10.0 now.
 
 ## Checks

@@ -29,8 +29,7 @@ namespace NativeRefCollections
     /// </para>
     /// </remarks>
     [NativeContainer]
-    public unsafe struct NativeRefHashSet<T> : IDisposable
-        where T : unmanaged, IEquatable<T>
+    public unsafe struct NativeRefHashSet<T> : IDisposable where T : unmanaged, IEquatable<T>
     {
         [NativeDisableUnsafePtrRestriction] private Storage<T, byte>* _table;
 
@@ -40,10 +39,12 @@ namespace NativeRefCollections
         /// <summary>Rents a set over its own allocation, for the times the caller holds the pointer.</summary>
         internal static NativeRefHashSet<T>* Alloc(int initialCapacity, AllocatorManager.AllocatorHandle allocator)
         {
-            var set = (NativeRefHashSet<T>*)AllocatorManager.Allocate(
-                allocator,
-                sizeof(NativeRefHashSet<T>),
-                UnsafeUtility.AlignOf<NativeRefHashSet<T>>());
+            var set = (NativeRefHashSet<T>*)AllocatorManager.Allocate
+            (
+                handle: allocator,
+                itemSizeInBytes: sizeof(NativeRefHashSet<T>),
+                alignmentInBytes: UnsafeUtility.AlignOf<NativeRefHashSet<T>>()
+            );
 
             set->_table = Storage<T, byte>.Alloc(initialCapacity, allocator);
             return set;
@@ -59,8 +60,13 @@ namespace NativeRefCollections
             Storage<T, byte>.Free(set->_table);
             set->_table = null;
 
-            AllocatorManager.Free(allocator, set,
-                sizeof(NativeRefHashSet<T>), UnsafeUtility.AlignOf<NativeRefHashSet<T>>());
+            AllocatorManager.Free
+            (
+                handle: allocator,
+                pointer: set,
+                itemSizeInBytes: sizeof(NativeRefHashSet<T>),
+                alignmentInBytes: UnsafeUtility.AlignOf<NativeRefHashSet<T>>()
+            );
         }
 
         public void Dispose()

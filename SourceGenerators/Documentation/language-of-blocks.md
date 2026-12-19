@@ -12,7 +12,7 @@ The language covers the output code and nothing else; Submit, described below, i
 
 A block is one step of the description: a namespace, a class, a modifier, a method, a statement, an expression, a comment. The author describes all code with blocks, down to single statements and expressions, and passes no C# text to the language: neither templates nor fragments to parse.
 
-Blocks follow the order in which the same C# is written, so a description reads like the code it produces. In the scoped style, one of the two styles described below:
+Blocks follow the order in which the same C# is written, so a description reads like the code it produces. A generated `CompilationUnit` must be declarative and close to the target C#: keep the same nesting, member order, modifiers, attributes and body layout as the source being generated. The file structure must remain visible directly in the `CompilationUnit` description. Do not hide the file structure behind a collection of member-builder methods; large members are described inline with the scoped lambda nesting used by `ScopedDrawer.EmitButtonsFile`, or split only when a whole generated file needs its own method. Use the native Roslyn API directly where it is already readable, especially for declarations and expressions. In the scoped style, one of the two styles described below:
 
 ```csharp
 file.Namespace("Generic.Samples", ns => ns
@@ -23,6 +23,15 @@ file.Namespace("Generic.Samples", ns => ns
 Expressions and types are values built the same way, left to right: `Id("root").Dot("Add").Call([Id("defaultRoot")])` writes `root.Add(defaultRoot)`.
 
 Comments, blank lines and preprocessor directives are blocks too. The author places them where they appear in the output. The layout itself follows one fixed style: besides the blank lines the author places, a blank line follows every member or statement that ends with a closing brace, unless the same statement goes on after the brace, as with `else` or `catch`, or the enclosing scope closes right after it.
+
+## Layout
+
+Roslyn's `NormalizeWhitespace` lays the code out, and `Renderer` then applies what it cannot express:
+
+- `if (condition) return value;` is a guard rather than a branch, so `ReturnIf` keeps it on one line.
+- A `where` constraint of a class or a method stays on the signature line while the line fits `Line.MaxLength`.
+- `Line.Blank`, `Line.Join` and `Line.JoinIfFits` mark the places. Each is ordinary spacing with a `SyntaxAnnotation`, so a mark never appears in the output.
+- `Line.Break` is the only line break, the same on every platform.
 
 ## Styles
 
@@ -62,6 +71,8 @@ In the chained style the generator's own code runs between segments of a chain: 
 Blocks take and return no Roslyn types. When a generator needs a construct the language lacks, it adds a block of its own through the extensions namespace of the style it uses. That namespace is the only place where blocks meet Roslyn: it turns any of Roslyn's four base node kinds — type, expression, statement and member — into a block, wraps a block value into a larger node, and builds a statement around a body described with blocks. An extension block reads in the chain exactly like a built-in one: it takes a condition, a wrapped empty value stays empty, an extension statement takes the comments and blank lines written before it, and an extension member also takes the attributes and modifiers. Scopes offer no Roslyn node blocks until the generator imports the extensions namespace.
 
 The language offers fine-grained blocks only. A generator declares its domain vocabulary as custom blocks, and a custom block may be a meta-block: one call that chains several other blocks. A custom block extends a scope of the language, so the description calls it the same way as a built-in block.
+
+When the existing blocks do not cover a required Roslyn structure, add an extension block in the style's extensions namespace. Prefer C# 14 `extension` members: properties for modifiers and other reusable values, methods for parameterized blocks. Convert static helper methods into extensions when that makes the declaration read like the generated C#. Keep these blocks in `Shared.CodeGeneration.*` when they are shared, or in the generator's extensions namespace when they are domain-specific. Native Roslyn construction remains acceptable where an extension would obscure the code.
 
 ## Sessions and Submit
 

@@ -23,10 +23,34 @@ internal static partial class Using
             }
         }
 
-        public static class Editor
+        public static class Burst
         {
-            private const string Value = $"{nameof(Unity)}{nameof(Editor)}";
+            private const string Value = $"{nameof(Unity)}.{nameof(Burst)}";
             public static UsingDirectiveSyntax Namespace { get; } = UsingDirective(ParseName(text: Value));
         }
+
+        public static class Collections
+        {
+            private const string Value = $"{nameof(Unity)}.{nameof(Collections)}";
+            public static UsingDirectiveSyntax Namespace { get; } = UsingDirective(ParseName(text: Value));
+
+            public static class LowLevel
+            {
+                private const string Value = $"{Collections.Value}.{nameof(LowLevel)}";
+                public static UsingDirectiveSyntax Namespace { get; } = UsingDirective(ParseName(text: Value));
+
+                public static class Unsafe
+                {
+                    private const string Value = $"{LowLevel.Value}.{nameof(Unsafe)}";
+                    public static UsingDirectiveSyntax Namespace { get; } = UsingDirective(ParseName(text: Value));
+                }
+            }
+        }
+    }
+
+    public static class UnityEditor
+    {
+        private const string Value = $"{nameof(UnityEditor)}";
+        public static UsingDirectiveSyntax Namespace { get; } = UsingDirective(ParseName(text: Value));
     }
 }

@@ -55,10 +55,17 @@ https://github.com/Nachos836/Generic.git?path=Assets/Initializer
 https://github.com/Nachos836/Generic.git?path=Assets/NativeRefCollections
 ```
 
+(OPTIONAL) If you want to install the source generated Inventory add the following URL:
+```
+https://github.com/Nachos836/Generic.git?path=Assets/Inventory
+```
+
+Inventory depends on .NetCompatibility and NativeRefCollections: add their URLs together with it. Its usage is described in [its generator's README](SourceGenerators/Generator.Inventory/README.md).
+
 ### Development
 - Unity 6000.6.10f1 with an active license; no extra modules
 - Unity CLI (`unity`) to compile and run the Unity tests from a terminal
 - .NET SDK 10 to build and run the generator tests
-- JetBrains Rider to run the generator's `Publish Generator.InspectorAttributesEditor to UnityPackage` configuration
+- JetBrains Rider to run the generators' `Publish <Generator> to UnityPackage` configurations
 - Git
 - Network access to the package sources: `packages.unity.com`, `package.openupm.com`, `unitynuget-registry.openupm.com`, `github.com`, `gitlab.com`, `api.nuget.org`

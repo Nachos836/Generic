@@ -1,4 +1,4 @@
-using Gameplay.Inventory.Inventory.Runtime.Attributes;
+using Gameplay.Inventory.Attributes;
 
 namespace Generic.Samples.GameplayInventory
 {

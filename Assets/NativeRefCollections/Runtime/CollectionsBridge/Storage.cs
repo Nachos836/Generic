@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
@@ -24,7 +25,7 @@ namespace NativeRefCollections.CollectionsBridge
         where TKey : unmanaged, IEquatable<TKey>
         where TValue : unmanaged
     {
-        internal const int Absent = -1;
+        public const int Absent = -1;
 
         private const int MinCapacity = 8;
         private const int MaxCapacity = 1 << 28;
@@ -44,19 +45,21 @@ namespace NativeRefCollections.CollectionsBridge
         private long _linkOffset;
         private long _bucketOffset;
 
-        internal readonly bool IsCreated => _block != null;
-        internal readonly bool IsEmpty => Count == 0;
-        internal readonly int Count => _count;
-        internal readonly int Capacity => _capacity;
+        private readonly byte* Values => _block;
+        private readonly TKey* Keys => (TKey*)(_block + _keyOffset);
+        private readonly ulong* Versions => (ulong*)(_block + _versionOffset);
+        private readonly int* Links => (int*)(_block + _linkOffset);
+        private readonly int* Buckets => (int*)(_block + _bucketOffset);
 
-        internal AllocatorManager.AllocatorHandle Allocator { get; private set; }
+        public readonly bool IsCreated => _block != null;
+        public readonly bool IsEmpty => Count == 0;
+        public readonly int Count => _count;
+        public readonly int Capacity => _capacity;
 
-        // -----------------------------------------------------------------------
-        // Lifetime
-        // -----------------------------------------------------------------------
+        public AllocatorManager.AllocatorHandle Allocator { get; private set; }
 
         /// <summary>Rents a table over its own allocation and initializes it.</summary>
-        internal static Storage<TKey, TValue>* Alloc(int initialCapacity, AllocatorManager.AllocatorHandle allocator)
+        public static Storage<TKey, TValue>* Alloc(int initialCapacity, AllocatorManager.AllocatorHandle allocator)
         {
             var table = (Storage<TKey, TValue>*)AllocatorManager.Allocate(
                 allocator,
@@ -68,7 +71,7 @@ namespace NativeRefCollections.CollectionsBridge
         }
 
         /// <summary>Returns a rented table, releasing the storage it holds.</summary>
-        internal static void Free(Storage<TKey, TValue>* table)
+        public static void Free(Storage<TKey, TValue>* table)
         {
             if (table == null)
                 throw new InvalidOperationException("The table has yet to be created or has been freed!");
@@ -102,42 +105,21 @@ namespace NativeRefCollections.CollectionsBridge
             _block = null;
         }
 
-        // -----------------------------------------------------------------------
-        // Lookup
-        // -----------------------------------------------------------------------
+        public readonly bool Contains(in TKey key) => LinkOf(key) != Absent;
 
-        internal readonly bool Contains(in TKey key) => LinkOf(key) != Absent;
+        public readonly TKey KeyOf(int link) => UnsafeUtility.ReadArrayElement<TKey>(Keys, link);
 
-        /// <summary>Walks the chain of <paramref name="key"/> to its entry, or <see cref="Absent"/> when absent.</summary>
-        private readonly int LinkOf(in TKey key)
-        {
-            if (_highWater == 0) return Absent;
+        public readonly ref readonly TKey KeyRef(int link) => ref UnsafeUtility.ArrayElementAsRef<TKey>(Keys, link);
 
-            var link = Buckets[BucketOf(key)];
-            if ((uint)link >= (uint)Capacity) return Absent;
+        public readonly ulong VersionAt(int link) => Versions[link];
 
-            while (!KeyOf(link).Equals(key))
-            {
-                link = Links[link];
-                if ((uint)link >= (uint)Capacity) return Absent;
-            }
-
-            return link;
-        }
-
-        internal readonly TKey KeyOf(int link) => UnsafeUtility.ReadArrayElement<TKey>(Keys, link);
-
-        internal readonly ref readonly TKey KeyRef(int link) => ref UnsafeUtility.ArrayElementAsRef<TKey>(Keys, link);
-
-        internal readonly ulong VersionAt(int link) => Versions[link];
-
-        internal readonly ref readonly TValue ValueAt(int link) => ref UnsafeUtility.ArrayElementAsRef<TValue>(Values, link);
+        public readonly ref readonly TValue ValueAt(int link) => ref UnsafeUtility.ArrayElementAsRef<TValue>(Values, link);
 
         /// <summary>
         /// Reads the value of <paramref name="key"/> as a view, reporting its version through
         /// <paramref name="version"/>. A zero version means the key is absent and the ref is null.
         /// </summary>
-        internal readonly ref readonly TValue Read(in TKey key, out ulong version)
+        public readonly ref readonly TValue Read(in TKey key, out ulong version)
         {
             var link = LinkOf(key);
             if (link == Absent)
@@ -153,7 +135,7 @@ namespace NativeRefCollections.CollectionsBridge
         /// <summary>
         /// The same over the key region, where the set keeps the item as the key itself.
         /// </summary>
-        internal readonly ref readonly TKey ReadKey(in TKey key, out ulong version)
+        public readonly ref readonly TKey ReadKey(in TKey key, out ulong version)
         {
             var link = LinkOf(key);
             if (link == Absent)
@@ -166,15 +148,11 @@ namespace NativeRefCollections.CollectionsBridge
             return ref KeyRef(link);
         }
 
-        // -----------------------------------------------------------------------
-        // Writes — each takes a version read earlier and reports whether it still holds
-        // -----------------------------------------------------------------------
-
         /// <summary>
         /// Inserts a fresh entry under version 1, reporting that version through <paramref name="version"/>
         /// and returning <c>false</c> when the key is already taken.
         /// </summary>
-        internal bool Insert(in TKey key, in TValue value, out ulong version)
+        public bool Insert(in TKey key, in TValue value, out ulong version)
         {
             version = 0UL;
             if (LinkOf(key) != Absent) return false;
@@ -198,7 +176,7 @@ namespace NativeRefCollections.CollectionsBridge
         /// Replaces the value of an existing entry when <paramref name="version"/> still matches it,
         /// then reports the new version through the same parameter.
         /// </summary>
-        internal readonly bool Replace(in TKey key, in TValue value, ref ulong version)
+        public readonly bool Replace(in TKey key, in TValue value, ref ulong version)
         {
             var link = LinkOf(key);
             if (link == Absent || Versions[link] != version) return false;
@@ -209,7 +187,7 @@ namespace NativeRefCollections.CollectionsBridge
         }
 
         /// <summary>Detaches an existing entry, refusing a version that no longer matches it.</summary>
-        internal bool Detach(in TKey key, in ulong version)
+        public bool Detach(in TKey key, in ulong version)
         {
             var bucket = BucketOf(key);
             var previous = Absent;
@@ -253,7 +231,7 @@ namespace NativeRefCollections.CollectionsBridge
 
         /// <summary>Advances over the live entries, bucket by bucket.</summary>
         [MethodImpl(AggressiveInlining)]
-        internal readonly bool Advance(ref int bucket, ref int pending, out int link)
+        public readonly bool Advance(ref int bucket, ref int pending, out int link)
         {
             if (pending != Absent)
             {
@@ -278,9 +256,25 @@ namespace NativeRefCollections.CollectionsBridge
             return false;
         }
 
-        // -----------------------------------------------------------------------
-        // Growth
-        // -----------------------------------------------------------------------
+        /// <summary>Walks the chain of <paramref name="key"/> to its entry, or <see cref="Absent"/> when absent.</summary>
+        private readonly int LinkOf(in TKey key)
+        {
+            if (_highWater == 0) return Absent;
+
+            var link = Buckets[BucketOf(key)];
+            if ((uint)link >= (uint)Capacity) return Absent;
+
+            while (!KeyOf(link).Equals(key))
+            {
+                link = Links[link];
+                if ((uint)link >= (uint)Capacity) return Absent;
+            }
+
+            return link;
+        }
+
+        private readonly int BucketOf(in TKey key)
+            => (int)((uint) EqualityComparer<TKey>.Default.GetHashCode(key) & (_bucketCount - 1));
 
         /// <summary>Takes a recycled slot or appends one, growing the table when it runs dry.</summary>
         private int Reserve()
@@ -367,18 +361,6 @@ namespace NativeRefCollections.CollectionsBridge
             _linkOffset = _versionOffset + (long)sizeof(ulong) * Capacity;
             _bucketOffset = _linkOffset + (long)sizeof(int) * Capacity;
         }
-
-        // -----------------------------------------------------------------------
-        // Block regions
-        // -----------------------------------------------------------------------
-
-        private readonly byte* Values => _block;
-        private readonly TKey* Keys => (TKey*)(_block + _keyOffset);
-        private readonly ulong* Versions => (ulong*)(_block + _versionOffset);
-        private readonly int* Links => (int*)(_block + _linkOffset);
-        private readonly int* Buckets => (int*)(_block + _bucketOffset);
-
-        private readonly int BucketOf(in TKey key) => (int)((uint)key.GetHashCode() & (_bucketCount - 1));
 
         private static int BlockSize(int capacity, int bucketCount)
         {

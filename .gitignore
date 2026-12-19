@@ -93,10 +93,9 @@ crashlytics-build.properties
 # UnityHub
 /[Uu]nity[Hh]ub/*
 
-# Temporary auto-generated Android Assets
-/[Aa]ssets/[Ss]treamingAssets/aa.meta
-/[Aa]ssets/[Ss]treamingAssets/aa/*
-
+# SourceGenerators related
 SourceGenerators/**/bin/*
 SourceGenerators/**/obj/*
 SourceGenerators/**/packages/*
+# Only for local usage
+SourceGenerators/dotnet-env.cmd

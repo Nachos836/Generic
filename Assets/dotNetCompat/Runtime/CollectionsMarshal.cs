@@ -8,6 +8,7 @@
 
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 // ReSharper disable All
@@ -17,6 +18,41 @@ using System.Runtime.CompilerServices;
 // ReSharper disable CheckNamespace
 namespace System.Runtime.InteropServices
 {
+    internal record ListDataHelper<T>
+    {
+        public T[] _items;
+        public int _size;
+        public int _version;
+    }
+
+    internal record DictionaryDataHelper<TKey, TValue>
+    {
+        public int[] _buckets;
+        public Entry<TKey, TValue>[] _entries;
+        public int _count;
+        public int _freeList;
+        public int _freeCount;
+        public int _version;
+        public IEqualityComparer<TKey> _comparer;
+        public Dictionary<TKey, TValue>.KeyCollection _keys;
+        public Dictionary<TKey, TValue>.ValueCollection _values;
+        public object _syncRoot;
+    }
+
+    internal struct Entry<TKey, TValue>
+    {
+        public uint hashCode;
+        /// <summary>
+        /// 0-based index of next entry in chain: -1 means end of chain
+        /// also encodes whether this entry _itself_ is part of the free list by changing sign and subtracting 3,
+        /// so -2 means end of free list, -3 means index 0 but on free list, -4 means index 1 but on free list, etc.
+        /// </summary>
+        public int next;
+        public TKey key;     // Key of entry
+        public TValue value; // Value of entry
+    }
+
+#region CollectionsMarshal
     /// <summary>
     /// An unsafe class that provides a set of methods to access the underlying data representations of collections.
     /// </summary>
@@ -31,22 +67,25 @@ namespace System.Runtime.InteropServices
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Span<T> AsSpan<T>(List<T>? list)
         {
-            Span<T> span = Span<T>.Empty;
-            if (list is null) return span;
-
-            var listData = Unsafe.As<List<T>, ListDataHelper<T>>(ref list);
-            var size = listData.Size;
-            var items = listData.Items;
-            Debug.Assert(items is not null, "Implementation depends on List<T> always having an array.");
-
-            if ((uint) size > (uint) items.Length)
+            Span<T> span = default;
+            if (list is not null)
             {
-                // List<T> was erroneously mutated concurrently with this call, leading to a count larger than its array.
-                throw new InvalidOperationException("Concurrent operations are not supported.");
-            }
+                // int size = list._size;
+                // T[] items = list._items;
+                var listData = Unsafe.As<List<T>, ListDataHelper<T>>(ref list);
+                int size = listData._size;
+                T[] items = listData._items;
+                Debug.Assert(items is not null, "Implementation depends on List<T> always having an array.");
 
-            Debug.Assert(typeof(T[]) == items.GetType(), "Implementation depends on List<T> always using a T[] and not U[] where U : T.");
-            span = new Span<T>(items, 0, size);
+                if ((uint)size > (uint)items.Length)
+                {
+                    // List<T> was erroneously mutated concurrently with this call, leading to a count larger than its array.
+                    throw new InvalidOperationException("Concurrent operations are not supported.");
+                }
+
+                Debug.Assert(typeof(T[]) == items.GetType(), "Implementation depends on List<T> always using a T[] and not U[] where U : T.");
+                span = new Span<T>(items, 0, size);
+            }
 
             return span;
         }
@@ -62,7 +101,7 @@ namespace System.Runtime.InteropServices
         /// Items should not be added or removed from the <see cref="Dictionary{TKey, TValue}"/> while the ref <typeparamref name="TValue"/> is in use.
         /// The ref null can be detected using System.Runtime.CompilerServices.Unsafe.IsNullRef
         /// </remarks>
-        public static ref TValue? GetValueRefOrNullRef<TKey, TValue>(Dictionary<TKey, TValue> dictionary, TKey key) where TKey : notnull
+        public static ref TValue GetValueRefOrNullRef<TKey, TValue>(Dictionary<TKey, TValue> dictionary, TKey key) where TKey : notnull
             => ref dictionary.FindValue(key);
 
         /// <summary>
@@ -70,7 +109,7 @@ namespace System.Runtime.InteropServices
         /// </summary>
         /// <param name="dictionary">The dictionary to get the ref to <typeparamref name="TValue"/> from.</param>
         /// <param name="key">The key used for lookup.</param>
-        /// <param name="exists">Whether a new entry for the given key was added to the dictionary.</param>
+        /// <param name="exists">Whether or not a new entry for the given key was added to the dictionary.</param>
         /// <typeparam name="TKey">The type of the keys in the dictionary.</typeparam>
         /// <typeparam name="TValue">The type of the values in the dictionary.</typeparam>
         /// <remarks>Items should not be added to or removed from the <see cref="Dictionary{TKey, TValue}"/> while the ref <typeparamref name="TValue"/> is in use.</remarks>
@@ -94,15 +133,18 @@ namespace System.Runtime.InteropServices
         /// </remarks>
         public static void SetCount<T>(List<T> list, int count)
         {
-            if (count < 0) throw new ArgumentOutOfRangeException(nameof(count), "Non-negative number required.");
+            if (count < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count), "Non-negative number required.");
+            }
 
             // list._version++;
             ref var listData = ref Unsafe.As<List<T>, ListDataHelper<T>>(ref list);
-            ref var version = ref listData.Version;
+            ref int version = ref listData._version;
             version++;
 
-            ref var items = ref listData.Items;
-            ref var size = ref listData.Size;
+            ref T[] items = ref listData._items;
+            ref int size = ref listData._size;
 
             if (count > list.Capacity)
             {
@@ -117,14 +159,14 @@ namespace System.Runtime.InteropServices
             size = count;
         }
     }
+#endregion
 
+#region ListExtensions
     internal static class ListExtensions
     {
         /// <summary>
         /// Increase the capacity of this list to at least the specified <paramref name="capacity"/>.
         /// </summary>
-        /// <param name="list">Income list</param>
-        /// <param name="capacity">The minimum capacity to ensure.</param>
         internal static void Grow<T>(this List<T> list, int capacity)
         {
             list.Capacity = list.GetNewCapacity(capacity);
@@ -133,15 +175,14 @@ namespace System.Runtime.InteropServices
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int GetNewCapacity<T>(this List<T> list, int capacity)
         {
-            const int defaultCapacity = 4;
-
+            const int DefaultCapacity = 4;
             var listData = Unsafe.As<List<T>, ListDataHelper<T>>(ref list);
-            var items = listData.Items;
-            Debug.Assert(items.Length < capacity);
+            T[] _items = listData._items;
+            Debug.Assert(_items.Length < capacity);
 
-            var newCapacity = items.Length == 0 ? defaultCapacity : 2 * items.Length;
+            int newCapacity = _items.Length == 0 ? DefaultCapacity : 2 * _items.Length;
 
-            // Allow the list to grow to the maximum possible capacity (~2G elements) before encountering overflow.
+            // Allow the list to grow to maximum possible capacity (~2G elements) before encountering overflow.
             // Note that this check works even when _items.Length overflowed thanks to the (uint) cast
             if ((uint)newCapacity > /* Array.MaxLength */ 0X7FFFFFC7) newCapacity = /* Array.MaxLength */ 0X7FFFFFC7;
 
@@ -152,10 +193,12 @@ namespace System.Runtime.InteropServices
             return newCapacity;
         }
     }
+#endregion
 
+#region DictionaryExtensions
     internal static class DictionaryExtensions
     {
-        internal static ref TValue? FindValue<TKey, TValue>(this Dictionary<TKey, TValue> dict, TKey key)
+        internal static ref TValue FindValue<TKey, TValue>(this Dictionary<TKey, TValue> dict, TKey key)
         {
             if (key == null)
             {
@@ -164,75 +207,75 @@ namespace System.Runtime.InteropServices
 
             ref var entry = ref Unsafe.NullRef<Entry<TKey, TValue>>();
             ref var dictionary = ref Unsafe.As<Dictionary<TKey, TValue>, DictionaryDataHelper<TKey, TValue>>(ref dict);
-            ref var buckets = ref dictionary.Buckets;
-            ref var entries = ref dictionary.Entries;
-            ref var comparer = ref dictionary.Comparer;
+            ref var _buckets = ref dictionary._buckets;
+            ref var _entries = ref dictionary._entries;
+            ref var _comparer = ref dictionary._comparer;
 
-            if (!ReferenceEquals(buckets, null))
+            if (_buckets is not null)
             {
-                Debug.Assert(entries is not null, "expected entries to be non-null");
-                var currentComparer = comparer;
-                if (typeof(TKey).IsValueType && // comparer can only be null for value types; enable JIT to eliminate the entire if block for ref types
-                    ReferenceEquals(currentComparer, null))
+                Debug.Assert(_entries is not null, "expected entries to be non-null");
+                var comparer = _comparer;
+                if (typeof(TKey).IsValueType && // comparer can only be null for value types; enable JIT to eliminate entire if block for ref types
+                    comparer == null)
                 {
-                    var hashCode = (uint)key.GetHashCode();
-                    var i = GetBucket(ref dictionary, hashCode);
-                    var currentEntries = entries;
+                    uint hashCode = (uint)key.GetHashCode();
+                    int i = GetBucket(ref dictionary, hashCode);
+                    var entries = _entries;
                     uint collisionCount = 0;
 
                     // ValueType: Devirtualize with EqualityComparer<TKey>.Default intrinsic
-                    i--; // Value in _buckets is 1-based; subtract 1 from 'i'. We do it here so it fuses with the following conditional.
+                    i--; // Value in _buckets is 1-based; subtract 1 from i. We do it here so it fuses with the following conditional.
                     do
                     {
-                        // Test in if to drop range check for the following array access
-                        if ((uint) i >= (uint) currentEntries.Length)
+                        // Test in if to drop range check for following array access
+                        if ((uint)i >= (uint)entries.Length)
                         {
                             goto ReturnNotFound;
                         }
 
-                        entry = ref currentEntries[i];
-                        if (entry.HashCode == hashCode && EqualityComparer<TKey>.Default.Equals(entry.Key, key))
+                        entry = ref entries[i];
+                        if (entry.hashCode == hashCode && EqualityComparer<TKey>.Default.Equals(entry.key, key))
                         {
                             goto ReturnFound;
                         }
 
-                        i = entry.Next;
+                        i = entry.next;
 
                         collisionCount++;
-                    } while (collisionCount <= (uint) currentEntries.Length);
+                    } while (collisionCount <= (uint)entries.Length);
 
-                    // The chain of entries forms a loop, which means a concurrent update has happened.
+                    // The chain of entries forms a loop; which means a concurrent update has happened.
                     // Break out of the loop and throw, rather than looping forever.
                     goto ConcurrentOperation;
                 }
                 else
                 {
                     Debug.Assert(comparer is not null);
-                    var hashCode = (uint)comparer.GetHashCode(key);
-                    var i = GetBucket(ref dictionary, hashCode);
-                    var currentEntries = entries;
+                    uint hashCode = (uint)comparer.GetHashCode(key);
+                    int i = GetBucket(ref dictionary, hashCode);
+                    var entries = _entries;
                     uint collisionCount = 0;
-                    i--; // Value in _buckets is 1-based; subtract 1 from 'i'. We do it here so it fuses with the following conditional.
+                    i--; // Value in _buckets is 1-based; subtract 1 from i. We do it here so it fuses with the following conditional.
                     do
                     {
-                        // Test in if to drop range check for the following array access
-                        if ((uint)i >= (uint) currentEntries.Length)
+                        // Test in if to drop range check for following array access
+                        if ((uint)i >= (uint)entries.Length)
                         {
                             goto ReturnNotFound;
                         }
 
-                        entry = ref currentEntries[i];
-                        if (entry.HashCode == hashCode && comparer.Equals(entry.Key, key))
+                        entry = ref entries[i];
+                        if (entry.hashCode == hashCode && comparer.Equals(entry.key, key))
                         {
                             goto ReturnFound;
                         }
 
-                        i = entry.Next;
+                        i = entry.next;
 
                         collisionCount++;
-                    } while (collisionCount <= (uint) currentEntries.Length);
+                    } while (collisionCount <= (uint)entries.Length);
 
-                    // The chain of entries forms a loop, which means a concurrent update has happened.
+                    // The chain of entries forms a loop; which means a concurrent update has happened.
                     // Break out of the loop and throw, rather than looping forever.
                     goto ConcurrentOperation;
                 }
@@ -243,95 +286,105 @@ namespace System.Runtime.InteropServices
         ConcurrentOperation:
             throw new InvalidOperationException("Concurrent operations are not supported.");
         ReturnFound:
-            ref var value = ref entry.Value;
+            ref TValue value = ref entry.value;
         Return:
-            return ref value!;
+            return ref value;
         ReturnNotFound:
-            value = ref Unsafe.NullRef<TValue>()!;
+            value = ref Unsafe.NullRef<TValue>();
             goto Return;
+        }
+
+        internal static ref TValue GetValueRefOrAddDefault<TKey, TValue>(this Dictionary<TKey, TValue> dictionary, TKey key, out bool exists)
+        {
+            throw new UnreachableException("This method should never be called.");
         }
 
         internal static ref int GetBucket<TKey, TValue>(ref DictionaryDataHelper<TKey, TValue> helper, uint hashCode)
         {
-            var buckets = helper.Buckets;
+            int[] buckets = helper._buckets!;
             return ref buckets[hashCode % buckets.Length];
         }
 
         internal static int Initialize<TKey, TValue>(this Dictionary<TKey, TValue> dictionary, int capacity)
         {
-            var size = HashHelpers.GetPrime(capacity);
+            int size = HashHelpers.GetPrime(capacity);
             var buckets = new int[size];
             var entries = new Entry<TKey, TValue>[size];
 
             ref var dictionaryData = ref Unsafe.As<Dictionary<TKey, TValue>, DictionaryDataHelper<TKey, TValue>>(ref dictionary);
-            dictionaryData.Buckets = buckets;
-            dictionaryData.Entries = entries;
-            dictionaryData.FreeList = -1;
+            dictionaryData._buckets = buckets;
+            dictionaryData._entries = entries;
+            dictionaryData._freeList = -1;
             return size;
         }
 
         internal static void Resize<TKey, TValue>(ref DictionaryDataHelper<TKey, TValue> dictionary)
         {
-            Resize(ref dictionary, HashHelpers.ExpandPrime(dictionary.Count), false);
+            Resize(ref dictionary, HashHelpers.ExpandPrime(dictionary._count), false);
         }
 
         internal static void Resize<TKey, TValue>(ref DictionaryDataHelper<TKey, TValue> dictionary, int newSize, bool forceNewHashCodes)
         {
-            var numArray = new int[newSize];
-            for (var index = 0; index < numArray.Length; ++index)
-            {
-                numArray[index] = -1;
-            }
+            int[] numArray = new int[newSize];
+            for (int index = 0; index < numArray.Length; ++index)
+            numArray[index] = -1;
 
             var destinationArray = new Entry<TKey, TValue>[newSize];
-
-            Unsafe.CopyBlock(
-                destination: ref Unsafe.As<Entry<TKey, TValue>, byte>(ref destinationArray[0]),
-                source: ref Unsafe.As<Entry<TKey, TValue>, byte>(ref dictionary.Entries[0]),
-                byteCount: (uint)(Unsafe.SizeOf<Entry<TKey, TValue>>() * dictionary.Count));
+            // Array.Copy((Array) dictionary._entries, 0, (Array) destinationArray, 0, dictionary._count);
+            unsafe
+            {
+                Unsafe.CopyBlock(
+                    ref Unsafe.As<Entry<TKey, TValue>, byte>(ref destinationArray[0]),
+                    ref Unsafe.As<Entry<TKey, TValue>, byte>(ref dictionary._entries[0]),
+                    (uint)(Unsafe.SizeOf<Entry<TKey, TValue>>() * dictionary._count));
+            }
             if (forceNewHashCodes)
             {
-                for (var index = 0; index < dictionary.Count; ++index)
+                for (int index = 0; index < dictionary._count; ++index)
                 {
-                    if ((int)destinationArray[index].HashCode != -1)
-                        destinationArray[index].HashCode = (uint)dictionary.Comparer.GetHashCode(destinationArray[index].Key) & int.MaxValue;
+                    if ((int)destinationArray[index].hashCode != -1)
+                    destinationArray[index].hashCode = (uint)dictionary._comparer.GetHashCode(destinationArray[index].key) & int.MaxValue;
+                }
+                }
+                for (int index1 = 0; index1 < dictionary._count; ++index1)
+                {
+                if (destinationArray[index1].hashCode >= 0)
+                {
+                    int index2 = (int)(destinationArray[index1].hashCode % newSize);
+                    destinationArray[index1].next = numArray[index2];
+                    numArray[index2] = index1;
                 }
             }
-            for (var index1 = 0; index1 < dictionary.Count; ++index1)
-            {
-                if (unchecked((int) destinationArray[index1].HashCode) < 0) continue;
-                var index2 = (int)(destinationArray[index1].HashCode % newSize);
-                destinationArray[index1].Next = numArray[index2];
-                numArray[index2] = index1;
-            }
-            dictionary.Buckets = numArray;
-            dictionary.Entries = destinationArray;
+            dictionary._buckets = numArray;
+            dictionary._entries = destinationArray;
         }
     }
+#endregion
 
+#region HashHelpers
     internal static class HashHelpers
     {
         public const uint HashCollisionThreshold = 100;
 
         // This is the maximum prime smaller than Array.MaxLength.
-        private const int MaxPrimeArrayLength = 0x7FFFFFC3;
+        public const int MaxPrimeArrayLength = 0x7FFFFFC3;
 
-        private const int HashPrime = 101;
+        public const int HashPrime = 101;
 
         // Table of prime numbers to use as hash table sizes.
         // A typical resize algorithm would pick the smallest prime number in this array
         // that is larger than twice the previous capacity.
         // Suppose our Hashtable currently has capacity x and enough elements are added
         // such that a resize needs to occur. Resizing first computes 2x then finds the
-        // first prime in the table greater than 2x, i.e., if primes are ordered
+        // first prime in the table greater than 2x, i.e. if primes are ordered
         // p_1, p_2, ..., p_i, ..., it finds p_n such that p_n-1 < 2x < p_n.
         // Doubling is important for preserving the asymptotic complexity of the
-        // hashtable operations such as adding. Having prime guarantees that double
-        // hashing does not lead to infinite loops. IE, your hash function will be
-        // h1(key) + i*h2(key), 0 <= i < size. h2 and the size must be relatively prime.
+        // hashtable operations such as add.  Having a prime guarantees that double
+        // hashing does not lead to infinite loops.  IE, your hash function will be
+        // h1(key) + i*h2(key), 0 <= i < size.  h2 and the size must be relatively prime.
         // We prefer the low computation costs of higher prime numbers over the increased
-        // memory allocation of a fixed prime number, i.e., when right-sizing a HashSet.
-        private static ReadOnlySpan<int> Primes => new[]
+        // memory allocation of a fixed prime number i.e. when right sizing a HashSet.
+        internal static ReadOnlySpan<int> Primes => new int[]
         {
             3, 7, 11, 17, 23, 29, 37, 47, 59, 71, 89, 107, 131, 163, 197, 239, 293, 353, 431, 521, 631, 761, 919,
             1103, 1327, 1597, 1931, 2333, 2801, 3371, 4049, 4861, 5839, 7013, 8419, 10103, 12143, 14591,
@@ -340,31 +393,37 @@ namespace System.Runtime.InteropServices
             1674319, 2009191, 2411033, 2893249, 3471899, 4166287, 4999559, 5999471, 7199369
         };
 
-        private static bool IsPrime(int candidate)
+        public static bool IsPrime(int candidate)
         {
-            if ((candidate & 1) == 0) return candidate == 2;
-
-            var limit = (int) Math.Sqrt(candidate);
-            for (var divisor = 3; divisor <= limit; divisor += 2)
+            if ((candidate & 1) != 0)
             {
-                if (candidate % divisor == 0) return false;
+                int limit = (int)Math.Sqrt(candidate);
+                for (int divisor = 3; divisor <= limit; divisor += 2)
+                {
+                    if ((candidate % divisor) == 0)
+                        return false;
+                }
+                return true;
             }
-            return true;
+            return candidate == 2;
         }
 
         public static int GetPrime(int min)
         {
-            if (min < 0) throw new ArgumentException("Capacity overflow");
+            if (min < 0)
+                throw new ArgumentException("Capacity overflow");
 
-            foreach (var prime in Primes)
+            foreach (int prime in Primes)
             {
-                if (prime >= min) return prime;
+                if (prime >= min)
+                    return prime;
             }
 
-            // The outside of our predefined table. Compute the hard way.
-            for (var i = min | 1; i < int.MaxValue; i += 2)
+            // Outside of our predefined table. Compute the hard way.
+            for (int i = (min | 1); i < int.MaxValue; i += 2)
             {
-                if (IsPrime(i) && (i - 1) % HashPrime != 0) return i;
+                if (IsPrime(i) && ((i - 1) % HashPrime != 0))
+                    return i;
             }
             return min;
         }
@@ -372,18 +431,22 @@ namespace System.Runtime.InteropServices
         // Returns size of hashtable to grow to.
         public static int ExpandPrime(int oldSize)
         {
-            var newSize = 2 * oldSize;
+            int newSize = 2 * oldSize;
 
-            // Allow the hashtables to grow to the maximum possible size (~2G elements) before encountering capacity overflow.
+            // Allow the hashtables to grow to maximum possible size (~2G elements) before encountering capacity overflow.
             // Note that this check works even when _items.Length overflowed thanks to the (uint) cast
-            if ((uint)newSize <= MaxPrimeArrayLength || MaxPrimeArrayLength <= oldSize) return GetPrime(newSize);
+            if ((uint)newSize > MaxPrimeArrayLength && MaxPrimeArrayLength > oldSize)
+            {
+                Debug.Assert(MaxPrimeArrayLength == GetPrime(MaxPrimeArrayLength), "Invalid MaxPrimeArrayLength");
+                return MaxPrimeArrayLength;
+            }
 
-            Debug.Assert(MaxPrimeArrayLength == GetPrime(MaxPrimeArrayLength), "Invalid MaxPrimeArrayLength");
-            return MaxPrimeArrayLength;
-
+            return GetPrime(newSize);
         }
     }
+#endregion
 
+#region CollectionsMarshalHelper
     /// <summary>
     /// A helper class containing APIs exposed through <see cref="CollectionsMarshal"/> or <see cref="CollectionExtensions"/>.
     /// These methods are relatively niche and only used in specific scenarios, so adding them in a separate type avoids
@@ -394,119 +457,127 @@ namespace System.Runtime.InteropServices
         /// <inheritdoc cref="CollectionsMarshal.GetValueRefOrAddDefault{TKey, TValue}(Dictionary{TKey, TValue}, TKey, out bool)"/>
         public static ref TValue? GetValueRefOrAddDefault(Dictionary<TKey, TValue> dict, TKey key, out bool exists)
         {
-            // NOTE: this method is mirrored by the Dictionary<TKey, TValue>.TryInsert above.
+            // NOTE: this method is mirrored by Dictionary<TKey, TValue>.TryInsert above.
             // If you make any changes here, make sure to keep that version in sync as well.
 
-            if (key == null) throw new ArgumentNullException(nameof(key));
+            if (key == null)
+            {
+                throw new ArgumentNullException(nameof(key));
+            }
 
             ref var dictionary = ref Unsafe.As<Dictionary<TKey, TValue>, DictionaryDataHelper<TKey, TValue>>(ref dict);
 
-            if (ReferenceEquals(dictionary.Buckets, null))
+            if (dictionary._buckets == null)
             {
                 dict.Initialize(0);
             }
+            // Debug.Assert(dictionary._buckets != null);
 
-            ref var entries = ref dictionary.Entries;
+            ref var entries = ref dictionary._entries;
+            // Debug.Assert(entries != null, "expected entries to be non-null");
 
-            var comparer = dictionary.Comparer;
-            var hashCode = (uint)(typeof(TKey).IsValueType && ReferenceEquals(comparer, null)
+            IEqualityComparer<TKey>? comparer = dictionary._comparer;
+            // Debug.Assert(comparer is not null || typeof(TKey).IsValueType);
+            uint hashCode = (uint)((typeof(TKey).IsValueType && comparer == null)
                 ? key.GetHashCode()
-                : comparer.GetHashCode(key));
+                : comparer?.GetHashCode(key) ?? EqualityComparer<TKey>.Default.GetHashCode(key));
 
-            var collisionCount = 0u;
-            ref var bucket = ref DictionaryExtensions.GetBucket(ref dictionary, hashCode);
-            var i = bucket - 1; // Value in _buckets is 1-based
+            uint collisionCount = 0;
+            ref int bucket = ref DictionaryExtensions.GetBucket(ref dictionary, hashCode);
+            int i = bucket - 1; // Value in _buckets is 1-based
 
-            if (typeof(TKey).IsValueType && // comparer can only be null for value types; enable JIT to eliminate the entire if block for ref types
+            if (typeof(TKey).IsValueType && // comparer can only be null for value types; enable JIT to eliminate entire if block for ref types
                 comparer == null)
             {
                 // ValueType: Devirtualize with EqualityComparer<TKey>.Default intrinsic
-                while ((uint) i < (uint) entries.Length)
+                while ((uint)i < (uint)entries.Length)
                 {
-                    if (entries[i].HashCode == hashCode && EqualityComparer<TKey>.Default.Equals(entries[i].Key, key))
+                    if (entries[i].hashCode == hashCode && EqualityComparer<TKey>.Default.Equals(entries[i].key, key))
                     {
                         exists = true;
 
-                        return ref entries[i].Value!;
+                        return ref entries[i].value!;
                     }
 
-                    i = entries[i].Next;
+                    i = entries[i].next;
 
                     collisionCount++;
                     if (collisionCount > (uint)entries.Length)
                     {
-                        // The chain of entries forms a loop, which means a concurrent update has happened.
+                        // The chain of entries forms a loop; which means a concurrent update has happened.
                         // Break out of the loop and throw, rather than looping forever.
                         throw new InvalidOperationException("Concurrent operations are not supported.");
                     }
                 }
-            }
-            else if (comparer != null)
-            {
-                while ((uint) i < (uint) entries.Length)
-                {
-                    if (entries[i].HashCode == hashCode && comparer.Equals(entries[i].Key, key))
-                    {
-                        exists = true;
-
-                        return ref entries[i].Value!;
-                    }
-
-                    i = entries[i].Next;
-
-                    collisionCount++;
-                    if (collisionCount > (uint)entries.Length)
-                    {
-                        // The chain of entries forms a loop, which means a concurrent update has happened.
-                        // Break out of the loop and throw, rather than looping forever.
-                        throw new InvalidOperationException("Concurrent operations are not supported.");
-                    }
-                }
-            }
-
-            const int startOfFreeList = -3;
-
-            int index;
-            if (dictionary.FreeCount > 0)
-            {
-                index = dictionary.FreeList;
-                dictionary.FreeList = startOfFreeList - entries[dictionary.FreeList].Next;
-                dictionary.FreeCount--;
             }
             else
             {
-                var count = dictionary.Count;
+                while ((uint)i < (uint)entries.Length)
+                {
+                    comparer ??= EqualityComparer<TKey>.Default;
+                    if (entries[i].hashCode == hashCode && comparer.Equals(entries[i].key, key))
+                    {
+                        exists = true;
+
+                        return ref entries[i].value!;
+                    }
+
+                    i = entries[i].next;
+
+                    collisionCount++;
+                    if (collisionCount > (uint)entries.Length)
+                    {
+                        // The chain of entries forms a loop; which means a concurrent update has happened.
+                        // Break out of the loop and throw, rather than looping forever.
+                        throw new InvalidOperationException("Concurrent operations are not supported.");
+                    }
+                }
+            }
+
+            const int StartOfFreeList = -3;
+
+            int index;
+            if (dictionary._freeCount > 0)
+            {
+                index = dictionary._freeList;
+                // Debug.Assert((StartOfFreeList - entries[dictionary._freeList].next) >= -1, "shouldn't overflow because `next` cannot underflow");
+                dictionary._freeList = StartOfFreeList - entries[dictionary._freeList].next;
+                dictionary._freeCount--;
+            }
+            else
+            {
+                int count = dictionary._count;
                 if (count == entries.Length)
                 {
                     DictionaryExtensions.Resize(ref dictionary);
                     bucket = ref DictionaryExtensions.GetBucket(ref dictionary, hashCode);
                 }
                 index = count;
-                dictionary.Count = count + 1;
-                entries = dictionary.Entries;
+                dictionary._count = count + 1;
+                entries = dictionary._entries;
             }
 
-            ref var entry = ref entries[index];
+            ref var entry = ref entries![index];
 
-            entry.HashCode = hashCode;
-            entry.Next = bucket - 1; // Value in _buckets is 1-based
-            entry.Key = key;
-            entry.Value = default!;
+            entry.hashCode = hashCode;
+            entry.next = bucket - 1; // Value in _buckets is 1-based
+            entry.key = key;
+            entry.value = default!;
             bucket = index + 1; // Value in _buckets is 1-based
-            dictionary.Version++;
+            dictionary._version++;
 
             // Value types never rehash
             if (!typeof(TKey).IsValueType && collisionCount > HashHelpers.HashCollisionThreshold /* && comparer is NonRandomizedStringEqualityComparer */)
             {
-                // If we hit the collision threshold, we'll need to switch to the comparer which is using randomized string hashing
-                // i.e., EqualityComparer<string>.Default.
+                // If we hit the collision threshold we'll need to switch to the comparer which is using randomized string hashing
+                // i.e. EqualityComparer<string>.Default.
                 DictionaryExtensions.Resize(ref dictionary, entries.Length, true);
 
                 exists = false;
 
-                // At this point the entry array has been resized, so the current reference we have is no longer valid.
+                // At this point the entries array has been resized, so the current reference we have is no longer valid.
                 // We're forced to do a new lookup and return an updated reference to the new entry instance. This new
-                // lookup is guaranteed to always find a value, though, and it will never return a null reference here.
+                // lookup is guaranteed to always find a value though and it will never return a null reference here.
                 ref TValue? value = ref dict.FindValue(key)!;
 
                 Debug.Assert(!Unsafe.IsNullRef(ref value), "the lookup result cannot be a null ref here");
@@ -516,57 +587,68 @@ namespace System.Runtime.InteropServices
 
             exists = false;
 
-            return ref entry.Value!;
+            return ref entry.value!;
         }
     }
+#endregion
 
-    internal sealed record ListDataHelper<T>
+#region MemoryMarshal (Custom Extension)
+    /// <summary>
+    /// Extends the MemoryMarshal
+    /// </summary>
+    public static unsafe partial class MemoryMarshal_CustomExt
     {
-        public T[] Items;
-        public int Size;
-        public int Version;
-    }
-
-    internal sealed record DictionaryDataHelper<TKey, TValue>
-    {
-        public int[] Buckets;
-        public Entry<TKey, TValue>[] Entries;
-        public int Count;
-        public int FreeList;
-        public int FreeCount;
-        public int Version;
-        public IEqualityComparer<TKey> Comparer;
-        public Dictionary<TKey, TValue>.KeyCollection Keys;
-        public Dictionary<TKey, TValue>.ValueCollection Values;
-        public object SyncRoot;
-    }
-
-    internal struct Entry<TKey, TValue>
-    {
-        public uint HashCode;
         /// <summary>
-        /// 0-based index of the next entry in a chain: -1 means the end of a chain
-        /// also encodes whether this entry _itself_ is part of the free list by changing sign and subtracting 3,
-        /// so -2 means end of a free list, -3 means index 0 but on free list, -4 means index 1 but on free list, etc.
+        /// Returns a reference to the 0th element of <paramref name="array"/>. If the array is empty, returns a reference to where the 0th element
+        /// would have been stored. Such a reference may be used for pinning but must never be dereferenced.
         /// </summary>
-        public int Next;
-        public TKey Key;     // Key of entry
-        public TValue Value; // Value of entry
-    }
+        /// <exception cref="NullReferenceException"><paramref name="array"/> is <see langword="null"/>.</exception>
+        /// <remarks>
+        /// This method does not perform array variance checks. The caller must manually perform any array variance checks
+        /// if the caller wishes to write to the returned reference.
+        /// </remarks>
+        public static ref T GetArrayDataReference<T>(T[] array) => ref Unsafe.As<byte, T>(ref GetArrayDataReference(Unsafe.As<Array>(array)));
 
-    // Helper class to help with unsafe pinning of arbitrary objects.
+        /// <summary>
+        /// Returns a reference to the 0th element of <paramref name="array"/>. If the array is empty, returns a reference to where the 0th element
+        /// would have been stored. Such a reference may be used for pinning but must never be dereferenced.
+        /// </summary>
+        /// <exception cref="NullReferenceException"><paramref name="array"/> is <see langword="null"/>.</exception>
+        /// <remarks>
+        /// The caller must manually reinterpret the returned <em>ref byte</em> as a ref to the array's underlying elemental type,
+        /// perhaps utilizing an API such as <em>System.Runtime.CompilerServices.Unsafe.As</em> to assist with the reinterpretation.
+        /// This technique does not perform array variance checks. The caller must manually perform any array variance checks
+        /// if the caller wishes to write to the returned reference.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ref byte GetArrayDataReference(Array array)
+        {
+            // If needed, we can save one or two instructions per call by marking this method as intrinsic and asking the JIT
+            // to special-case arrays of known type and dimension.
+
+            // See comment on RawArrayData (in RuntimeHelpers.CoreCLR.cs) for details
+            return ref Unsafe.AddByteOffset(ref Unsafe.As<RawData>(array).Data, (nuint)RuntimeHelpers_CustomExt.GetMethodTable(array)->BaseSize - (nuint)(2 * sizeof(IntPtr)));
+        }
+    }
+#endregion
+
+#region RawData
+    // Helper class to assist with unsafe pinning of arbitrary objects.
     // It's used by VM code.
     internal sealed class RawData
     {
         public byte Data;
     }
+#endregion
 
+#region RuntimeHelpers (Custom Extension)
     /// <summary>
     /// Extends the RuntimeHelpers
     /// </summary>
-    internal static class RuntimeHelpersCustomExtensions
+    internal static partial class RuntimeHelpers_CustomExt
     {
-        private static ref byte GetRawData(this object obj) => ref Unsafe.As<RawData>(obj).Data;
+        internal static ref byte GetRawData(this object obj) =>
+            ref Unsafe.As<RawData>(obj).Data;
 
         // Given an object reference, returns its MethodTable*.
         //
@@ -588,8 +670,11 @@ namespace System.Runtime.InteropServices
             return (MethodTable*)Unsafe.Add(ref Unsafe.As<byte, IntPtr>(ref obj.GetRawData()), -1);
         }
     }
+#endregion
 
+#region MethodTable
     [StructLayout(LayoutKind.Explicit)]
+    [SuppressMessage("PreprocessorDirectives", "UAC0008:UNITY_64 usage")]
     internal unsafe struct MethodTable
     {
         /// <summary>
@@ -610,8 +695,8 @@ namespace System.Runtime.InteropServices
         [FieldOffset(4)]
         public uint BaseSize;
 
-        // See additional native members in "methodtable.h", not needed here yet.
-        // 0x8: m_dwFlags2 (additional flags and token in the upper 24 bits)
+        // See additional native members in methodtable.h, not needed here yet.
+        // 0x8: m_dwFlags2 (additional flags and token in upper 24 bits)
         // 0xC: m_wNumVirtuals
 
         /// <summary>
@@ -620,7 +705,7 @@ namespace System.Runtime.InteropServices
         [FieldOffset(0x0E)]
         public ushort InterfaceCount;
 
-        // For DEBUG builds, there is a conditional field here (see "methodtable.h" again).
+        // For DEBUG builds, there is a conditional field here (see methodtable.h again).
         // 0x10: debug_m_szClassName (display name of the class, for the debugger)
 
         /// <summary>
@@ -639,7 +724,7 @@ namespace System.Runtime.InteropServices
 
         /// <summary>
         /// This element type handle is in a union with additional info or a pointer to the interface map.
-        /// Which one is used is based on the specific method table being used (so this field is not
+        /// Which one is used is based on the specific method table being in used (so this field is not
         /// always guaranteed to actually be a pointer to a type handle for the element type of this type).
         /// </summary>
         [FieldOffset(ElementTypeOffset)]
@@ -652,31 +737,31 @@ namespace System.Runtime.InteropServices
         public MethodTable** InterfaceMap;
 
         // WFLAGS_LOW_ENUM
-        private const uint EnumFlagGenericsMask = 0x00000030;
-        private const uint EnumFlagGenericsMaskNonGeneric = 0x00000000; // no instantiation
-        private const uint EnumFlagGenericsMaskGenericInst = 0x00000010; // regular instantiation, e.g. List<String>
-        private const uint EnumFlagGenericsMaskSharedInst = 0x00000020; // shared instantiation, e.g., List<__Canon> or List<MyValueType<__Canon>>
-        private const uint EnumFlagGenericsMaskTypicalInst = 0x00000030; // the type instantiated at its formal parameters, e.g., List<T>
-        private const uint EnumFlagHasDefaultCtor = 0x00000200;
-        private const uint EnumFlagIsByRefLike = 0x00001000;
+        private const uint enum_flag_GenericsMask = 0x00000030;
+        private const uint enum_flag_GenericsMask_NonGeneric = 0x00000000; // no instantiation
+        private const uint enum_flag_GenericsMask_GenericInst = 0x00000010; // regular instantiation, e.g. List<String>
+        private const uint enum_flag_GenericsMask_SharedInst = 0x00000020; // shared instantiation, e.g. List<__Canon> or List<MyValueType<__Canon>>
+        private const uint enum_flag_GenericsMask_TypicalInst = 0x00000030; // the type instantiated at its formal parameters, e.g. List<T>
+        private const uint enum_flag_HasDefaultCtor = 0x00000200;
+        private const uint enum_flag_IsByRefLike = 0x00001000;
 
         // WFLAGS_HIGH_ENUM
-        private const uint EnumFlagContainsPointers = 0x01000000;
-        private const uint EnumFlagHasComponentSize = 0x80000000;
-        private const uint EnumFlagHasTypeEquivalence = 0x02000000;
-        private const uint EnumFlagCategoryMask = 0x000F0000;
-        private const uint EnumFlagCategoryValueType = 0x00040000;
-        private const uint EnumFlagCategoryNullable = 0x00050000;
-        private const uint EnumFlagCategoryPrimitiveValueType = 0x00060000; // subcategory of ValueType, Enum or primitive value type
-        private const uint EnumFlagCategoryTruePrimitive = 0x00070000; // subcategory of ValueType, Primitive (ELEMENT_TYPE_I, etc.)
-        private const uint EnumFlagCategoryValueTypeMask = 0x000C0000;
-        private const uint EnumFlagCategoryInterface = 0x000C0000;
+        private const uint enum_flag_ContainsPointers = 0x01000000;
+        private const uint enum_flag_HasComponentSize = 0x80000000;
+        private const uint enum_flag_HasTypeEquivalence = 0x02000000;
+        private const uint enum_flag_Category_Mask = 0x000F0000;
+        private const uint enum_flag_Category_ValueType = 0x00040000;
+        private const uint enum_flag_Category_Nullable = 0x00050000;
+        private const uint enum_flag_Category_PrimitiveValueType = 0x00060000; // sub-category of ValueType, Enum or primitive value type
+        private const uint enum_flag_Category_TruePrimitive = 0x00070000; // sub-category of ValueType, Primitive (ELEMENT_TYPE_I, etc.)
+        private const uint enum_flag_Category_ValueType_Mask = 0x000C0000;
+        private const uint enum_flag_Category_Interface = 0x000C0000;
         // Types that require non-trivial interface cast have this bit set in the category
-        private const uint EnumFlagNonTrivialInterfaceCast = 0x00080000 // enum_flag_Category_Array
-                                                           | 0x40000000 // enum_flag_ComObject
-                                                           | 0x00400000 // enum_flag_ICastable;
-                                                           | 0x10000000 // enum_flag_IDynamicInterfaceCastable;
-                                                           | 0x00040000; // enum_flag_Category_ValueType
+        private const uint enum_flag_NonTrivialInterfaceCast = 0x00080000 // enum_flag_Category_Array
+                                                             | 0x40000000 // enum_flag_ComObject
+                                                             | 0x00400000 // enum_flag_ICastable;
+                                                             | 0x10000000 // enum_flag_IDynamicInterfaceCastable;
+                                                             | 0x00040000; // enum_flag_Category_ValueType
 
         private const int DebugClassNamePtr = // adjust for debug_m_szClassName
 #if DEBUG
@@ -704,12 +789,17 @@ namespace System.Runtime.InteropServices
         private const int InterfaceMapOffset = 0x24 + DebugClassNamePtr;
 #endif
 
-        public bool ContainsGCPointers => (Flags & EnumFlagContainsPointers) != 0;
-        public bool NonTrivialInterfaceCast => (Flags & EnumFlagNonTrivialInterfaceCast) != 0;
-        public bool HasTypeEquivalence => (Flags & EnumFlagHasTypeEquivalence) != 0;
-        public bool HasDefaultConstructor => (Flags & (EnumFlagHasComponentSize | EnumFlagHasDefaultCtor)) == EnumFlagHasDefaultCtor;
+        public bool HasComponentSize => (Flags & enum_flag_HasComponentSize) != 0;
 
-        private bool HasComponentSize => (Flags & EnumFlagHasComponentSize) != 0;
+        public bool ContainsGCPointers => (Flags & enum_flag_ContainsPointers) != 0;
+
+        public bool NonTrivialInterfaceCast => (Flags & enum_flag_NonTrivialInterfaceCast) != 0;
+
+        public bool HasTypeEquivalence => (Flags & enum_flag_HasTypeEquivalence) != 0;
+
+        internal static bool AreSameType(MethodTable* mt1, MethodTable* mt2) => mt1 == mt2;
+
+        public bool HasDefaultConstructor => (Flags & (enum_flag_HasComponentSize | enum_flag_HasDefaultCtor)) == enum_flag_HasDefaultCtor;
 
         public bool IsMultiDimensionalArray
         {
@@ -722,7 +812,7 @@ namespace System.Runtime.InteropServices
             }
         }
 
-        // Returns rank of multidimensional array rank, 0 for sz arrays
+        // Returns rank of multi-dimensional array rank, 0 for sz arrays
         public int MultiDimensionalArrayRank
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -730,35 +820,33 @@ namespace System.Runtime.InteropServices
             {
                 Debug.Assert(HasComponentSize);
                 // See comment on RawArrayData for details
-                return (int)((BaseSize - (uint)(3u * sizeof(IntPtr))) / (2u * sizeof(int)));
+                return (int)((BaseSize - (uint)(3 * sizeof(IntPtr))) / (uint)(2 * sizeof(int)));
             }
         }
 
-        public bool IsInterface => (Flags & EnumFlagCategoryMask) == EnumFlagCategoryInterface;
+        public bool IsInterface => (Flags & enum_flag_Category_Mask) == enum_flag_Category_Interface;
 
-        public bool IsValueType => (Flags & EnumFlagCategoryValueTypeMask) == EnumFlagCategoryValueType;
+        public bool IsValueType => (Flags & enum_flag_Category_ValueType_Mask) == enum_flag_Category_ValueType;
 
-        public bool IsNullable => (Flags & EnumFlagCategoryMask) == EnumFlagCategoryNullable;
+        public bool IsNullable => (Flags & enum_flag_Category_Mask) == enum_flag_Category_Nullable;
 
-        public bool IsByRefLike => (Flags & (EnumFlagHasComponentSize | EnumFlagIsByRefLike)) == EnumFlagIsByRefLike;
+        public bool IsByRefLike => (Flags & (enum_flag_HasComponentSize | enum_flag_IsByRefLike)) == enum_flag_IsByRefLike;
 
         // Warning! UNLIKE the similarly named Reflection api, this method also returns "true" for Enums.
-        public bool IsPrimitive => (Flags & EnumFlagCategoryMask) is EnumFlagCategoryPrimitiveValueType or EnumFlagCategoryTruePrimitive;
+        public bool IsPrimitive => (Flags & enum_flag_Category_Mask) is enum_flag_Category_PrimitiveValueType or enum_flag_Category_TruePrimitive;
 
-        public bool HasInstantiation => (Flags & EnumFlagHasComponentSize) == 0 && (Flags & EnumFlagGenericsMask) != EnumFlagGenericsMaskNonGeneric;
+        public bool HasInstantiation => (Flags & enum_flag_HasComponentSize) == 0 && (Flags & enum_flag_GenericsMask) != enum_flag_GenericsMask_NonGeneric;
 
-        public bool IsGenericTypeDefinition => (Flags & (EnumFlagHasComponentSize | EnumFlagGenericsMask)) == EnumFlagGenericsMaskTypicalInst;
+        public bool IsGenericTypeDefinition => (Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask)) == enum_flag_GenericsMask_TypicalInst;
 
         public bool IsConstructedGenericType
         {
             get
             {
-                uint genericsFlags = Flags & (EnumFlagHasComponentSize | EnumFlagGenericsMask);
-                return genericsFlags == EnumFlagGenericsMaskGenericInst || genericsFlags == EnumFlagGenericsMaskSharedInst;
+                uint genericsFlags = Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask);
+                return genericsFlags == enum_flag_GenericsMask_GenericInst || genericsFlags == enum_flag_GenericsMask_SharedInst;
             }
         }
-
-        internal static bool AreSameType(MethodTable* mt1, MethodTable* mt2) => mt1 == mt2;
 
         /// <summary>
         /// Gets a <see cref="TypeHandle"/> for the element type of the current type.
@@ -775,38 +863,40 @@ namespace System.Runtime.InteropServices
         [MethodImpl(MethodImplOptions.InternalCall)]
         public extern uint GetNumInstanceFieldBytes();
     }
+#endregion
 
+#region TypeHandle
     /// <summary>
     /// A type handle, which can wrap either a pointer to a <c>TypeDesc</c> or to a <see cref="MethodTable"/>.
     /// </summary>
-    internal readonly unsafe struct TypeHandle
+    internal unsafe struct TypeHandle
     {
         // Subset of src\vm\typehandle.h
 
         /// <summary>
-        /// The address of the current type handles an object.
+        /// The address of the current type handle object.
         /// </summary>
-        private readonly void* _mAsTAddr;
+        private readonly void* m_asTAddr;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public TypeHandle(void* tAddr)
         {
-            _mAsTAddr = tAddr;
+            m_asTAddr = tAddr;
         }
 
         /// <summary>
         /// Gets whether the current instance wraps a <see langword="null"/> pointer.
         /// </summary>
-        public bool IsNull => _mAsTAddr is null;
+        public bool IsNull => m_asTAddr is null;
 
         /// <summary>
-        /// Gets whether this <see cref="TypeHandle"/> wraps a <c>TypeDesc</c> pointer.
+        /// Gets whether or not this <see cref="TypeHandle"/> wraps a <c>TypeDesc</c> pointer.
         /// Only if this returns <see langword="false"/> it is safe to call <see cref="AsMethodTable"/>.
         /// </summary>
-        private bool IsTypeDesc
+        public bool IsTypeDesc
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => ((nint)_mAsTAddr & 2) != 0;
+            get => ((nint)m_asTAddr & 2) != 0;
         }
 
         /// <summary>
@@ -818,7 +908,7 @@ namespace System.Runtime.InteropServices
         {
             Debug.Assert(!IsTypeDesc);
 
-            return (MethodTable*)_mAsTAddr;
+            return (MethodTable*)m_asTAddr;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -829,6 +919,8 @@ namespace System.Runtime.InteropServices
             return new TypeHandle((void*)typeof(T).TypeHandle.Value);
         }
     }
+#endregion
+
 }
 
 #endif
